@@ -21,8 +21,9 @@ runtime.
 
 ## Continuous integration
 
-The `CI` workflow runs on pull requests and pushes to `main`. It tests the Go
-packages and installs/builds the frontend using the committed npm lockfile.
+The `CI` workflow runs on pull requests and pushes to `main`. It installs the
+Ubuntu GTK/WebKit build dependencies, tests the Go packages, builds the
+frontend from the committed npm lockfile, and builds the Linux desktop app.
 
 ## Publishing a release
 
@@ -44,7 +45,8 @@ platform build prevents publication.
 ## Build prerequisites
 
 - Go version from `go.mod` and Node.js 22.
-- Linux release runner: GTK 3 and WebKit2GTK development libraries.
+- Ubuntu latest release runner: GTK 3 and WebKit2GTK 4.1 development
+  libraries. The project config enables Wails' `webkit2_41` tag by default.
 - Windows release runner: MinGW-w64 GCC for CGO.
 - macOS release runner: Xcode command-line tools, including `lipo` for the
   universal binary.

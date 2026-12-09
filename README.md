@@ -28,6 +28,8 @@ Requirements:
 - Go 1.23 or newer
 - Node.js and npm
 - Wails CLI
+- On Ubuntu, GTK 3 and WebKit2GTK 4.1 development packages:
+  `sudo apt-get install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev`
 
 Install the Wails CLI if needed:
 
@@ -47,15 +49,17 @@ Build the desktop application:
 wails build
 ```
 
-Run backend tests:
-
-```sh
-go test ./...
-```
-
 Build the frontend:
 
 ```sh
 cd frontend
+npm ci
 npm run build
+```
+
+Run backend tests after building the frontend, because Go embeds
+`frontend/dist`:
+
+```sh
+go test ./...
 ```
