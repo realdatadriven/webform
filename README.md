@@ -19,6 +19,7 @@ Technical documentation:
 - [User workflow: from data to website form](docs/user-workflow.md)
 - [Database model and relationships](docs/database-model.md)
 - [Frontend and application logic](docs/frontend-and-app-logic.md)
+- [CI and release builds](docs/releases.md)
 
 ## Development
 
