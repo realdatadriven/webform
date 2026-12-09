@@ -1,2 +1,50 @@
-# webform
-The objective is to develop a configurable desktop application that automates the completion and submission of web forms using information stored in a local SQLite database
+# WebForm
+
+WebForm is a configurable desktop application for managing structured local data and, over time, automating web form submissions using a real browser.
+
+The current implementation provides:
+
+- Wails v2 desktop application foundation
+- SQLite initialization and the system configuration schema
+- Metadata-driven data entities and physical SQLite tables
+- Automatically generated entity and record management UI
+- A lightweight vanilla frontend using HTML and DaisyUI
+
+## Development
+
+Requirements:
+
+- Go 1.23 or newer
+- Node.js and npm
+- Wails CLI
+
+Install the Wails CLI if needed:
+
+```sh
+go install github.com/wailsapp/wails/v2/cmd/wails@latest
+```
+
+Run in development mode:
+
+```sh
+wails dev
+```
+
+Build the desktop application:
+
+```sh
+wails build
+```
+
+Run backend tests:
+
+```sh
+go test ./...
+```
+
+Build the frontend:
+
+```sh
+cd frontend
+npm run build
+```
