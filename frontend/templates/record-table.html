@@ -1,0 +1,16 @@
+<table id="record-table" class="table">
+  <thead>
+    <tr>
+      {{range .Entity.Fields}}<th>{{.Label}}</th>{{end}}
+    </tr>
+  </thead>
+  <tbody>
+    {{range $record := .Records}}
+    <tr>
+      {{range $field := $.Entity.Fields}}
+      <td>{{with index $record $field.Name}}{{.}}{{else}}{{end}}</td>
+      {{end}}
+    </tr>
+    {{end}}
+  </tbody>
+</table>

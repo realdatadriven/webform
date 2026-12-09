@@ -58,15 +58,20 @@ func (s *Service) ListEntities(ctx context.Context) ([]Entity, error) {
 			&entity.TableName, &entity.Description, &entity.Active); err != nil {
 			return nil, fmt.Errorf("scan entity: %w", err)
 		}
-		fields, err := s.ListFields(ctx, entity.ID)
-		if err != nil {
-			return nil, err
-		}
-		entity.Fields = fields
 		entities = append(entities, entity)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate entities: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close entities: %w", err)
+	}
+	for index := range entities {
+		fields, err := s.ListFields(ctx, entities[index].ID)
+		if err != nil {
+			return nil, err
+		}
+		entities[index].Fields = fields
 	}
 	return entities, nil
 }

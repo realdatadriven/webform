@@ -1,0 +1,29 @@
+<div class="card bg-base-100 shadow">
+  <div class="card-body">
+    <h2 class="card-title">Create data structure</h2>
+    <form hx-post="/entities" hx-target="#workspace" hx-swap="innerHTML">
+      <div class="grid gap-4 md:grid-cols-2">
+        <label class="form-control">
+          <span class="label-text mb-1">Name</span>
+          <input name="name" class="input input-bordered" placeholder="Customer" required />
+        </label>
+        <label class="form-control">
+          <span class="label-text mb-1">Description</span>
+          <input name="description" class="input input-bordered" />
+        </label>
+      </div>
+      <input type="hidden" name="singular_name" value="" />
+      <div id="field-builder" class="space-y-2 mt-4">
+        {{template "field-row.html" 0}}
+      </div>
+      <button type="button" class="btn btn-outline btn-sm w-fit"
+        hx-get="/fields/new"
+        hx-target="#field-builder"
+        hx-swap="beforeend">Add field</button>
+      <div id="entity-error"></div>
+      <div class="card-actions justify-end">
+        <button type="submit" class="btn btn-primary">Create entity</button>
+      </div>
+    </form>
+  </div>
+</div>

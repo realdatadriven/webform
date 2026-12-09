@@ -1,0 +1,20 @@
+<form hx-post="/entities/{{.ID}}/records"
+  hx-target="#record-table"
+  hx-swap="outerHTML"
+  class="mt-3">
+  <div class="grid gap-3 md:grid-cols-2">
+    {{range .Fields}}
+    <label class="form-control">
+      <span class="label-text mb-1">{{.Label}}{{if .Required}} *{{end}}</span>
+      {{if eq .FieldType "boolean"}}
+      <input type="checkbox" name="value_{{.Name}}" value="true" class="checkbox" />
+      {{else}}
+      <input type="{{if eq .FieldType "date"}}date{{else if eq .FieldType "datetime"}}datetime-local{{else}}text{{end}}"
+        name="value_{{.Name}}" class="input input-bordered"
+        {{if .Required}}required{{end}} />
+      {{end}}
+    </label>
+    {{end}}
+  </div>
+  <button type="submit" class="btn btn-primary btn-sm mt-3">Save record</button>
+</form>

@@ -116,6 +116,39 @@ func (s *Service) ListRecords(ctx context.Context, entityID int64) ([]map[string
 	return result, nil
 }
 
+func (s *Service) GetRecord(ctx context.Context, entityID, recordID int64) (map[string]interface{}, error) {
+	entity, err := s.GetEntity(ctx, entityID)
+	if err != nil {
+		return nil, err
+	}
+
+	columnNames := []string{"id", "created_at", "updated_at"}
+	for _, field := range entity.Fields {
+		columnNames = append(columnNames, field.Name)
+	}
+	quoted := make([]string, 0, len(columnNames))
+	for _, name := range columnNames {
+		quoted = append(quoted, quoteIdentifier(name))
+	}
+	statement := fmt.Sprintf("SELECT %s FROM %s WHERE id = ?",
+		strings.Join(quoted, ", "), quoteIdentifier(entity.TableName))
+
+	values := make([]interface{}, len(columnNames))
+	destinations := make([]interface{}, len(columnNames))
+	for index := range values {
+		destinations[index] = &values[index]
+	}
+	if err := s.db.SQL.QueryRowContext(ctx, statement, recordID).Scan(destinations...); err != nil {
+		return nil, fmt.Errorf("get record: %w", err)
+	}
+
+	record := make(map[string]interface{}, len(columnNames))
+	for index, name := range columnNames {
+		record[name] = normalizeValue(values[index])
+	}
+	return record, nil
+}
+
 func normalizeValue(value interface{}) interface{} {
 	switch typed := value.(type) {
 	case []byte:

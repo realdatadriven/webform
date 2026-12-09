@@ -1,0 +1,41 @@
+{{range .}}
+<div class="grid gap-2 items-end md:grid-cols-[1fr_1.5fr_130px_100px_1fr_140px] border-b pb-3">
+  <input type="hidden" name="source_field_id" value="{{.ID}}" />
+  <div>
+    <div class="font-medium">{{.Label}}</div>
+    <div class="text-xs opacity-70">{{.Name}} · {{.FieldType}}</div>
+  </div>
+  <label class="form-control">
+    <span class="label-text mb-1">Target CSS selector</span>
+    <input name="target_selector" class="input input-bordered input-sm" placeholder="#email" />
+  </label>
+  <label class="form-control">
+    <span class="label-text mb-1">Element</span>
+    <select name="target_type" class="select select-bordered select-sm">
+      <option value="input">Input</option>
+      <option value="select">Select</option>
+      <option value="textarea">Textarea</option>
+      <option value="checkbox" {{if eq .FieldType "boolean"}}selected{{end}}>Checkbox</option>
+    </select>
+  </label>
+  <label class="label cursor-pointer justify-start gap-2">
+    <input type="checkbox" name="required" value="{{.ID}}" class="checkbox checkbox-sm" {{if .Required}}checked{{end}} />
+    <span class="label-text">Required</span>
+  </label>
+  <label class="form-control">
+    <span class="label-text mb-1">Default value</span>
+    <input name="default_value" class="input input-bordered input-sm" />
+  </label>
+  <label class="form-control">
+    <span class="label-text mb-1">Transform</span>
+    <select name="transformation" class="select select-bordered select-sm">
+      <option value="">None</option>
+      <option value="trim">Trim spaces</option>
+      <option value="uppercase">Uppercase</option>
+      <option value="lowercase">Lowercase</option>
+    </select>
+  </label>
+</div>
+{{else}}
+<p class="text-sm opacity-70">This data structure has no fields to map.</p>
+{{end}}

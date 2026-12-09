@@ -1,0 +1,32 @@
+<div class="space-y-4">
+  <div class="card bg-base-100 shadow">
+    <div class="card-body">
+      <h2 class="card-title">{{.Website.Name}}</h2>
+      <p>{{.Website.Description}}</p>
+      <dl class="grid gap-2 md:grid-cols-2">
+        <div><dt class="font-semibold">Base URL</dt><dd>{{.Website.BaseURL}}</dd></div>
+        <div><dt class="font-semibold">Login URL</dt><dd>{{if .Website.LoginURL}}{{.Website.LoginURL}}{{else}}Not configured{{end}}</dd></div>
+        <div><dt class="font-semibold">Browser profile</dt><dd>{{.Website.BrowserProfileName}}</dd></div>
+      </dl>
+      <div class="divider">Configured forms</div>
+      {{if .Forms}}
+      <div class="space-y-2">
+        {{range .Forms}}
+        <button class="btn btn-block justify-start btn-ghost"
+          hx-get="/website-forms/{{.ID}}"
+          hx-target="#website-form-detail"
+          hx-swap="innerHTML">{{.Name}}</button>
+        {{end}}
+      </div>
+      {{else}}
+      <p class="text-sm opacity-70">No forms configured for this website.</p>
+      {{end}}
+      <button class="btn btn-primary btn-sm w-fit"
+        hx-get="/websites/{{.Website.ID}}/forms/new"
+        hx-target="#website-form-editor"
+        hx-swap="innerHTML">Configure a form</button>
+    </div>
+  </div>
+  <div id="website-form-editor"></div>
+  <div id="website-form-detail"></div>
+</div>

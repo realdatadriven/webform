@@ -1,0 +1,15 @@
+{{if .}}
+<div class="space-y-2">
+  {{range .}}
+  <button class="btn btn-block justify-start btn-ghost"
+    hx-get="/entities/{{.ID}}"
+    hx-target="#workspace"
+    hx-swap="innerHTML">
+    <span>{{.Name}}</span>
+    <span class="badge badge-sm ml-auto">{{len .Fields}}</span>
+  </button>
+  {{end}}
+</div>
+{{else}}
+<p class="text-sm opacity-70">No entities yet.</p>
+{{end}}

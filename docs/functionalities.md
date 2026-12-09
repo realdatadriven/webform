@@ -1,8 +1,7 @@
 # WebForm functionality
 
 This document describes the functionality available in the current WebForm
-application. It distinguishes working features from the planned website
-automation capabilities so that the current state is clear.
+application and separates it from planned automation capabilities.
 
 For the intended end-to-end user journey, see [User workflow: from data to
 website form](user-workflow.md).
@@ -73,6 +72,35 @@ After selecting an entity, users can:
 Required values are validated before a record is saved. Unique fields are
 enforced by SQLite. Records are shown newest first.
 
+### Website configuration and record filling
+
+The **Websites** panel can register multiple sites with a name, base URL,
+optional login URL, description, and named persistent Chrome profile. Profiles
+are stored under the user's WebForm configuration directory and are kept
+separate from the user's normal Chrome profile. A Chrome/Chromium browser must
+be installed in a location chromedp can discover (usually through `PATH`) to
+use the browser-filling feature.
+
+Each website can have forms configured with:
+
+- A target URL and associated data structure.
+- CSS selectors mapped to fields in that data structure.
+- Target element types: input, select, textarea, or checkbox.
+- Required mappings, fallback values, and `trim`, `uppercase`, or `lowercase`
+  text transformations.
+- Optional submit and success CSS selectors, saved for future execution
+  support; they are not currently used to submit or verify forms.
+
+For a configured form, the user can choose a local record and open the site in
+visible Chrome using its persistent profile. The user can sign in and complete
+any human verification themselves, then navigate to the target form. **Fill
+open form** applies the configured mappings to the current page. Missing
+elements, unsupported element types, unavailable select options, and missing
+required values are reported in WebForm.
+
+WebForm does not submit the external form. The user reviews the populated page
+and submits it manually.
+
 ## Development in a browser
 
 Wails can open its development interface in a regular browser:
@@ -89,19 +117,15 @@ The host still needs the native development dependencies required by Wails.
 
 ## Not implemented yet
 
-The database schema includes tables intended for future integrations, but
-there is not yet a user interface or working backend for:
+The following planned features are not available yet:
 
-- Website and browser-profile configuration.
-- Navigation workflows and workflow steps.
-- Website form definitions and field mappings.
-- Chrome launch and browser automation.
-- Authentication checkpoints or human verification workflows.
-- Populating external forms, user submission confirmation, or success checks.
-- Automation history and execution logs.
+- Reusable navigation workflows and workflow steps.
+- A separate selector-test/element-inspection tool.
+- Automatic submission, submission verification, and execution history.
+- Resumable automation checkpoints and batch execution.
 - Editing or deleting entities, fields, or records.
 - Entity relationship management and related-record selectors.
 - Import/export, batch operations, or a standalone web deployment.
 
-These features remain part of the project plan and should not be assumed to
-work in the current application.
+Website/form configurations currently support creation and use; editing and
+deleting those configurations are not yet available.

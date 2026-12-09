@@ -1,0 +1,13 @@
+<div class="card bg-base-100 shadow">
+  <div class="card-body">
+    <h2 class="card-title">{{.Entity.Name}} records</h2>
+    <button class="btn btn-primary btn-sm w-fit"
+      hx-get="/entities/{{.Entity.ID}}/record-form"
+      hx-target="#record-form"
+      hx-swap="innerHTML">New record</button>
+    <div id="record-form"></div>
+    <div class="overflow-x-auto">
+      {{template "record-table.html" .}}
+    </div>
+  </div>
+</div>

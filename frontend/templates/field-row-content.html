@@ -1,0 +1,23 @@
+<div class="grid gap-2 md:grid-cols-[1fr_1fr_160px_80px_80px] field-row">
+  <input name="field_name" class="input input-bordered input-sm" placeholder="Field name" />
+  <input name="field_label" class="input input-bordered input-sm" placeholder="Display label" />
+  <select name="field_type" class="select select-bordered select-sm">
+    <option value="text">Text</option>
+    <option value="email">Email</option>
+    <option value="phone">Phone</option>
+    <option value="date">Date</option>
+    <option value="datetime">Date &amp; time</option>
+    <option value="boolean">Boolean</option>
+    <option value="integer">Integer</option>
+    <option value="decimal">Decimal</option>
+    <option value="lookup">Lookup</option>
+  </select>
+  <label class="label cursor-pointer">
+    <span class="label-text">Required</span>
+    <input type="checkbox" name="field_required" value="{{.}}" class="checkbox checkbox-sm" />
+  </label>
+  <label class="label cursor-pointer">
+    <span class="label-text">Unique</span>
+    <input type="checkbox" name="field_unique" value="{{.}}" class="checkbox checkbox-sm" />
+  </label>
+</div>

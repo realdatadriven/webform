@@ -40,14 +40,15 @@ erDiagram
     DATA_ENTITIES ||--o{ DATA_FIELDS : defines
     DATA_ENTITIES ||--o{ ENTITY_RELATIONS : source_entity
     DATA_ENTITIES ||--o{ ENTITY_RELATIONS : target_entity
+    AUTOMATION_RUNS ||--o{ AUTOMATION_RUN_STEPS : records
+    AUTOMATION_RUNS ||--o{ AUTOMATION_LOGS : records
 ```
 
-`AUTOMATION_RUN_STEPS` and `AUTOMATION_LOGS` contain `run_id` columns intended
-to refer to `AUTOMATION_RUNS`; `WEBSITE_FORMS` also contains identifiers for
-websites, workflows, and entities. The schema currently does not declare
-foreign-key constraints for those columns on those tables, so those links are
-conventions rather than database-enforced relationships and are not shown in
-the diagram.
+`AUTOMATION_RUN_STEPS.run_id` and `AUTOMATION_LOGS.run_id` have declared
+foreign keys to `AUTOMATION_RUNS`. By contrast, the website, form, entity, and
+record IDs on `AUTOMATION_RUNS` do not have declared foreign-key constraints.
+The website, workflow, and entity IDs on `WEBSITE_FORMS` do have declared
+foreign keys and are shown in the diagram.
 
 ## System tables
 
@@ -64,9 +65,9 @@ the diagram.
 | `automation_run_steps` | Ordered status entries associated by `run_id`. |
 | `automation_logs` | Level/message entries associated by `run_id`. |
 
-These tables establish configuration storage for planned features. The current
-application UI and services do not yet create websites, workflows, mappings,
-or automation runs.
+Website, browser-profile, form, and field-mapping rows are created and read by
+the current application. Workflow and automation-run tables remain reserved
+for planned features.
 
 ## Entity and field metadata
 
@@ -149,7 +150,9 @@ connection until this initialization detail is corrected and verified.
 ## Current database boundaries
 
 - Entity and field metadata plus generated record tables are implemented.
-- Website, workflow, mapping, and automation tables are schema-only at present.
+- Website, profile, form, and mapping tables are used by the current
+  configuration and record-filling workflow.
+- Workflow and automation-run tables are not yet used.
 - `entity_relations` stores entity-to-entity metadata, not record-to-record
   links.
 - No migration or schema-upgrade framework is included.

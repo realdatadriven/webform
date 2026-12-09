@@ -1,0 +1,15 @@
+{{if .}}
+<div class="space-y-2">
+  {{range .}}
+  <button class="btn btn-block justify-start btn-ghost"
+    hx-get="/websites/{{.ID}}"
+    hx-target="#workspace"
+    hx-swap="innerHTML">
+    <span>{{.Name}}</span>
+    <span class="badge badge-sm ml-auto">Configure</span>
+  </button>
+  {{end}}
+</div>
+{{else}}
+<p class="text-sm opacity-70">No websites configured yet.</p>
+{{end}}

@@ -1,0 +1,362 @@
+package websites
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/url"
+	"path/filepath"
+	"strings"
+
+	"webform/internal/data"
+	"webform/internal/database"
+)
+
+type Service struct {
+	db          *database.DB
+	profileRoot string
+}
+
+func NewService(db *database.DB, profileRoot string) *Service {
+	return &Service{db: db, profileRoot: profileRoot}
+}
+
+func (s *Service) ListWebsites(ctx context.Context) ([]Website, error) {
+	rows, err := s.db.SQL.QueryContext(ctx, `
+		SELECT w.id, w.name, COALESCE(w.base_url, ''), COALESCE(w.login_url, ''),
+		       w.browser_profile_id, p.name, p.profile_directory,
+		       COALESCE(w.description, ''), w.active
+		FROM websites w
+		JOIN browser_profiles p ON p.id = w.browser_profile_id
+		WHERE w.active = 1
+		ORDER BY w.name`)
+	if err != nil {
+		return nil, fmt.Errorf("list websites: %w", err)
+	}
+	defer rows.Close()
+
+	result := make([]Website, 0)
+	for rows.Next() {
+		var website Website
+		if err := rows.Scan(&website.ID, &website.Name, &website.BaseURL, &website.LoginURL,
+			&website.BrowserProfileID, &website.BrowserProfileName, &website.BrowserProfileDir,
+			&website.Description, &website.Active); err != nil {
+			return nil, fmt.Errorf("scan website: %w", err)
+		}
+		result = append(result, website)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate websites: %w", err)
+	}
+	return result, nil
+}
+
+func (s *Service) GetWebsite(ctx context.Context, websiteID int64) (Website, error) {
+	var website Website
+	err := s.db.SQL.QueryRowContext(ctx, `
+		SELECT w.id, w.name, COALESCE(w.base_url, ''), COALESCE(w.login_url, ''),
+		       w.browser_profile_id, p.name, p.profile_directory,
+		       COALESCE(w.description, ''), w.active
+		FROM websites w
+		JOIN browser_profiles p ON p.id = w.browser_profile_id
+		WHERE w.id = ?`, websiteID).Scan(
+		&website.ID, &website.Name, &website.BaseURL, &website.LoginURL,
+		&website.BrowserProfileID, &website.BrowserProfileName, &website.BrowserProfileDir,
+		&website.Description, &website.Active)
+	if err != nil {
+		return Website{}, fmt.Errorf("get website: %w", err)
+	}
+	return website, nil
+}
+
+func (s *Service) CreateWebsite(ctx context.Context, website Website, profileName string) (Website, error) {
+	website.Name = strings.TrimSpace(website.Name)
+	website.BaseURL = strings.TrimSpace(website.BaseURL)
+	website.LoginURL = strings.TrimSpace(website.LoginURL)
+	website.Description = strings.TrimSpace(website.Description)
+	profileName = strings.TrimSpace(profileName)
+
+	if website.Name == "" {
+		return Website{}, fmt.Errorf("website name is required")
+	}
+	if err := validateURL(website.BaseURL, true); err != nil {
+		return Website{}, fmt.Errorf("base URL: %w", err)
+	}
+	if err := validateURL(website.LoginURL, false); err != nil {
+		return Website{}, fmt.Errorf("login URL: %w", err)
+	}
+	if profileName == "" {
+		profileName = website.Name
+	}
+
+	tx, err := s.db.SQL.BeginTx(ctx, nil)
+	if err != nil {
+		return Website{}, fmt.Errorf("begin create website: %w", err)
+	}
+	defer tx.Rollback()
+
+	var profileID int64
+	err = tx.QueryRowContext(ctx, `
+		SELECT id FROM browser_profiles
+		WHERE name = ? COLLATE NOCASE AND active = 1
+		ORDER BY id LIMIT 1`, profileName).Scan(&profileID)
+	if err != nil && err != sql.ErrNoRows {
+		return Website{}, fmt.Errorf("find browser profile: %w", err)
+	}
+	if err == sql.ErrNoRows {
+		result, err := tx.ExecContext(ctx, `
+			INSERT INTO browser_profiles(name, profile_directory)
+			VALUES (?, '')`, profileName)
+		if err != nil {
+			return Website{}, fmt.Errorf("create browser profile: %w", err)
+		}
+		profileID, err = result.LastInsertId()
+		if err != nil {
+			return Website{}, fmt.Errorf("get browser profile id: %w", err)
+		}
+		directory := filepath.Join(s.profileRoot, fmt.Sprintf("profile-%d", profileID))
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE browser_profiles SET profile_directory = ? WHERE id = ?`,
+			directory, profileID); err != nil {
+			return Website{}, fmt.Errorf("set browser profile directory: %w", err)
+		}
+	}
+
+	result, err := tx.ExecContext(ctx, `
+		INSERT INTO websites(name, base_url, login_url, browser_profile_id, description, active)
+		VALUES (?, ?, ?, ?, ?, 1)`,
+		website.Name, website.BaseURL, website.LoginURL, profileID, website.Description)
+	if err != nil {
+		return Website{}, fmt.Errorf("create website: %w", err)
+	}
+	websiteID, err := result.LastInsertId()
+	if err != nil {
+		return Website{}, fmt.Errorf("get website id: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return Website{}, fmt.Errorf("commit website: %w", err)
+	}
+	return s.GetWebsite(ctx, websiteID)
+}
+
+func (s *Service) ListForms(ctx context.Context, websiteID int64) ([]Form, error) {
+	rows, err := s.db.SQL.QueryContext(ctx, `
+		SELECT id, website_id, name, COALESCE(target_url, ''),
+		       COALESCE(submit_selector, ''), COALESCE(success_selector, ''),
+		       confirmation_required, active
+		FROM website_forms
+		WHERE website_id = ? AND active = 1
+		ORDER BY name`, websiteID)
+	if err != nil {
+		return nil, fmt.Errorf("list website forms: %w", err)
+	}
+	defer rows.Close()
+
+	result := make([]Form, 0)
+	for rows.Next() {
+		var form Form
+		if err := rows.Scan(&form.ID, &form.WebsiteID, &form.Name, &form.TargetURL,
+			&form.SubmitSelector, &form.SuccessSelector, &form.ConfirmationRequired,
+			&form.Active); err != nil {
+			return nil, fmt.Errorf("scan website form: %w", err)
+		}
+		result = append(result, form)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate website forms: %w", err)
+	}
+	return result, nil
+}
+
+func (s *Service) GetForm(ctx context.Context, formID int64) (Form, error) {
+	var form Form
+	var entityID int64
+	err := s.db.SQL.QueryRowContext(ctx, `
+		SELECT id, website_id, entity_id, name, COALESCE(target_url, ''),
+		       COALESCE(submit_selector, ''), COALESCE(success_selector, ''),
+		       confirmation_required, active
+		FROM website_forms
+		WHERE id = ?`, formID).Scan(
+		&form.ID, &form.WebsiteID, &entityID, &form.Name, &form.TargetURL,
+		&form.SubmitSelector, &form.SuccessSelector, &form.ConfirmationRequired,
+		&form.Active)
+	if err != nil {
+		return Form{}, fmt.Errorf("get website form: %w", err)
+	}
+	form.Website, err = s.GetWebsite(ctx, form.WebsiteID)
+	if err != nil {
+		return Form{}, err
+	}
+	form.Entity, err = data.NewService(s.db).GetEntity(ctx, entityID)
+	if err != nil {
+		return Form{}, err
+	}
+	form.Mappings, err = s.listMappings(ctx, formID)
+	if err != nil {
+		return Form{}, err
+	}
+	return form, nil
+}
+
+func (s *Service) CreateForm(ctx context.Context, form Form, mappings []FieldMapping) (Form, error) {
+	form.Name = strings.TrimSpace(form.Name)
+	form.TargetURL = strings.TrimSpace(form.TargetURL)
+	form.SubmitSelector = strings.TrimSpace(form.SubmitSelector)
+	form.SuccessSelector = strings.TrimSpace(form.SuccessSelector)
+	if form.Name == "" {
+		return Form{}, fmt.Errorf("form name is required")
+	}
+	if form.Entity.ID < 1 {
+		return Form{}, fmt.Errorf("data entity is required")
+	}
+	if err := validateURL(form.TargetURL, false); err != nil {
+		return Form{}, fmt.Errorf("target URL: %w", err)
+	}
+
+	validMappings := make([]FieldMapping, 0, len(mappings))
+	for _, mapping := range mappings {
+		mapping.TargetSelector = strings.TrimSpace(mapping.TargetSelector)
+		if mapping.TargetSelector == "" {
+			continue
+		}
+		if mapping.SelectorType == "" {
+			mapping.SelectorType = "css"
+		}
+		if mapping.SelectorType != "css" {
+			return Form{}, fmt.Errorf("unsupported selector type %q", mapping.SelectorType)
+		}
+		if mapping.TargetType == "" {
+			mapping.TargetType = "input"
+		}
+		switch mapping.TargetType {
+		case "input", "select", "textarea", "checkbox":
+		default:
+			return Form{}, fmt.Errorf("unsupported target type %q", mapping.TargetType)
+		}
+		validMappings = append(validMappings, mapping)
+	}
+	if len(validMappings) == 0 {
+		return Form{}, fmt.Errorf("at least one field mapping is required")
+	}
+
+	tx, err := s.db.SQL.BeginTx(ctx, nil)
+	if err != nil {
+		return Form{}, fmt.Errorf("begin create form: %w", err)
+	}
+	defer tx.Rollback()
+
+	var exists int
+	err = tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM websites WHERE id = ? AND active = 1`,
+		form.WebsiteID).Scan(&exists)
+	if err != nil {
+		return Form{}, fmt.Errorf("check website: %w", err)
+	}
+	if exists == 0 {
+		return Form{}, fmt.Errorf("website not found")
+	}
+	err = tx.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM data_entities WHERE id = ? AND active = 1`,
+		form.Entity.ID).Scan(&exists)
+	if err != nil {
+		return Form{}, fmt.Errorf("check data entity: %w", err)
+	}
+	if exists == 0 {
+		return Form{}, fmt.Errorf("data entity not found")
+	}
+
+	result, err := tx.ExecContext(ctx, `
+		INSERT INTO website_forms
+			(website_id, entity_id, name, target_url, submit_selector,
+			 success_selector, confirmation_required, active)
+		VALUES (?, ?, ?, ?, ?, ?, 1, 1)`,
+		form.WebsiteID, form.Entity.ID, form.Name, form.TargetURL,
+		form.SubmitSelector, form.SuccessSelector)
+	if err != nil {
+		return Form{}, fmt.Errorf("create website form: %w", err)
+	}
+	formID, err := result.LastInsertId()
+	if err != nil {
+		return Form{}, fmt.Errorf("get website form id: %w", err)
+	}
+
+	for _, mapping := range validMappings {
+		err := tx.QueryRowContext(ctx, `
+			SELECT COUNT(*) FROM data_fields
+			WHERE id = ? AND entity_id = ?`,
+			mapping.SourceFieldID, form.Entity.ID).Scan(&exists)
+		if err != nil {
+			return Form{}, fmt.Errorf("check source field: %w", err)
+		}
+		if exists == 0 {
+			return Form{}, fmt.Errorf("source field %d does not belong to the selected entity", mapping.SourceFieldID)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO field_mappings
+				(website_form_id, source_field_id, target_selector, selector_type,
+				 target_type, required, transformation, default_value)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			formID, mapping.SourceFieldID, mapping.TargetSelector, mapping.SelectorType,
+			mapping.TargetType, boolToInt(mapping.Required), strings.TrimSpace(mapping.Transformation),
+			strings.TrimSpace(mapping.DefaultValue)); err != nil {
+			return Form{}, fmt.Errorf("create field mapping: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return Form{}, fmt.Errorf("commit website form: %w", err)
+	}
+	return s.GetForm(ctx, formID)
+}
+
+func (s *Service) listMappings(ctx context.Context, formID int64) ([]FieldMapping, error) {
+	rows, err := s.db.SQL.QueryContext(ctx, `
+		SELECT m.id, m.source_field_id, f.name, f.label, f.field_type,
+		       m.target_selector, m.selector_type, m.target_type, m.required,
+		       COALESCE(m.transformation, ''), COALESCE(m.default_value, '')
+		FROM field_mappings m
+		JOIN data_fields f ON f.id = m.source_field_id
+		WHERE m.website_form_id = ?
+		ORDER BY f.position, f.id`, formID)
+	if err != nil {
+		return nil, fmt.Errorf("list field mappings: %w", err)
+	}
+	defer rows.Close()
+
+	mappings := make([]FieldMapping, 0)
+	for rows.Next() {
+		var mapping FieldMapping
+		if err := rows.Scan(&mapping.ID, &mapping.SourceFieldID, &mapping.SourceFieldName,
+			&mapping.SourceFieldLabel, &mapping.SourceFieldType, &mapping.TargetSelector,
+			&mapping.SelectorType, &mapping.TargetType, &mapping.Required,
+			&mapping.Transformation, &mapping.DefaultValue); err != nil {
+			return nil, fmt.Errorf("scan field mapping: %w", err)
+		}
+		mappings = append(mappings, mapping)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate field mappings: %w", err)
+	}
+	return mappings, nil
+}
+
+func validateURL(raw string, required bool) error {
+	if raw == "" {
+		if required {
+			return fmt.Errorf("is required")
+		}
+		return nil
+	}
+	parsed, err := url.ParseRequestURI(raw)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return fmt.Errorf("must be an absolute http or https URL")
+	}
+	return nil
+}
+
+func boolToInt(value bool) int {
+	if value {
+		return 1
+	}
+	return 0
+}

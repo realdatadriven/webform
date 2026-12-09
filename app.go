@@ -2,17 +2,36 @@ package main
 
 import (
 	"context"
+	"embed"
 	"fmt"
+	"html/template"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync/atomic"
 
+	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"webform/internal/browser"
 	"webform/internal/data"
 	"webform/internal/database"
+	"webform/internal/websites"
 )
+
+//go:embed frontend/templates/*.html
+var templates embed.FS
 
 // App struct
 type App struct {
-	ctx  context.Context
-	db   *database.DB
-	data *data.Service
+	ctx        context.Context
+	db         *database.DB
+	data       *data.Service
+	websites   *websites.Service
+	browser    *browser.Manager
+	views      *template.Template
+	fieldIndex atomic.Int64
+	apiServer  *http.Server
 }
 
 // NewApp creates a new App application struct
@@ -30,12 +49,46 @@ func (a *App) startup(ctx context.Context) {
 	}
 	a.db = db
 	a.data = data.NewService(db)
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		panic(fmt.Sprintf("resolve browser profile directory: %v", err))
+	}
+	a.websites = websites.NewService(db, filepath.Join(configDir, "webform", "browser-profiles"))
+	a.browser = browser.NewManager()
+	a.views = template.Must(template.ParseFS(templates, "frontend/templates/*.html"))
+	a.fieldIndex.Store(0)
+	if runtime.Environment(ctx).BuildType == "dev" {
+		listener, err := net.Listen("tcp", "127.0.0.1:34116")
+		if err != nil {
+			panic(fmt.Sprintf("listen for development frontend requests: %v", err))
+		}
+		a.apiServer = &http.Server{Handler: a.handler()}
+		go func() {
+			if err := a.apiServer.Serve(listener); err != nil && err != http.ErrServerClosed {
+				log.Printf("development frontend server: %v", err)
+			}
+		}()
+	}
 }
 
 func (a *App) shutdown(ctx context.Context) {
-	if a.db != nil {
-		_ = a.db.Close()
+	if a.browser != nil {
+		a.browser.Close()
 	}
+	if a.apiServer != nil {
+		if err := a.apiServer.Close(); err != nil {
+			log.Printf("stop development frontend server: %v", err)
+		}
+	}
+	if a.db != nil {
+		if err := a.db.Close(); err != nil {
+			log.Printf("close database: %v", err)
+		}
+	}
+}
+
+func (a *App) handler() http.Handler {
+	return &webHandler{app: a}
 }
 
 func (a *App) ListEntities() ([]data.Entity, error) {

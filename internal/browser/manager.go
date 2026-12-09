@@ -1,0 +1,217 @@
+package browser
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/chromedp/chromedp"
+	"webform/internal/websites"
+)
+
+type Manager struct {
+	mu       sync.Mutex
+	sessions map[int64]session
+}
+
+type session struct {
+	ctx         context.Context
+	cancel      context.CancelFunc
+	cancelAlloc context.CancelFunc
+}
+
+func NewManager() *Manager {
+	return &Manager{sessions: make(map[int64]session)}
+}
+
+func (m *Manager) Open(profileID int64, profileDirectory, startURL string) error {
+	if profileID < 1 {
+		return fmt.Errorf("browser profile is required")
+	}
+	if strings.TrimSpace(profileDirectory) == "" {
+		return fmt.Errorf("browser profile directory is not configured")
+	}
+	if strings.TrimSpace(startURL) == "" {
+		return fmt.Errorf("website URL is required")
+	}
+	if err := os.MkdirAll(filepath.Clean(profileDirectory), 0o700); err != nil {
+		return fmt.Errorf("create browser profile directory: %w", err)
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if existing, ok := m.sessions[profileID]; ok {
+		if err := chromedp.Do(existing.ctx, chromedp.Navigate(startURL)); err != nil {
+			return fmt.Errorf("navigate browser to website: %w", err)
+		}
+		return nil
+	}
+
+	options := append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...)
+	options = append(options,
+		chromedp.UserDataDir(profileDirectory),
+		chromedp.NoFirstRun,
+		chromedp.NoDefaultBrowserCheck,
+		chromedp.Flag("headless", false),
+	)
+	allocatorContext, cancelAllocator := chromedp.NewExecAllocator(context.Background(), options...)
+	browserContext, cancelBrowser := chromedp.NewContext(allocatorContext)
+	if err := chromedp.Do(browserContext, chromedp.Navigate(startURL)); err != nil {
+		cancelBrowser()
+		cancelAllocator()
+		return fmt.Errorf("launch Chrome: %w", err)
+	}
+	m.sessions[profileID] = session{
+		ctx:         browserContext,
+		cancel:      cancelBrowser,
+		cancelAlloc: cancelAllocator,
+	}
+	return nil
+}
+
+func (m *Manager) Fill(profileID int64, mappings []websites.FieldMapping, record map[string]interface{}) error {
+	prepared, err := prepareMappings(mappings, record)
+	if err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	browserSession, ok := m.sessions[profileID]
+	if !ok {
+		return fmt.Errorf("open this website in Chrome before filling a record")
+	}
+
+	ctx, cancel := context.WithTimeout(browserSession.ctx, 45*time.Second)
+	defer cancel()
+	for _, mapping := range prepared {
+		script, err := fillScript(mapping)
+		if err != nil {
+			return err
+		}
+		message, err := chromedp.Run(ctx, chromedp.Evaluate[string](script))
+		if err != nil {
+			return fmt.Errorf("fill selector %q: %w", mapping.selector, err)
+		}
+		if message != "" {
+			return fmt.Errorf("fill selector %q: %s", mapping.selector, message)
+		}
+	}
+	return nil
+}
+
+func (m *Manager) Close() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for profileID, browserSession := range m.sessions {
+		browserSession.cancel()
+		browserSession.cancelAlloc()
+		delete(m.sessions, profileID)
+	}
+}
+
+type preparedMapping struct {
+	selector string
+	target   string
+	value    string
+}
+
+func prepareMappings(mappings []websites.FieldMapping, record map[string]interface{}) ([]preparedMapping, error) {
+	prepared := make([]preparedMapping, 0, len(mappings))
+	for _, mapping := range mappings {
+		value := ""
+		if raw, ok := record[mapping.SourceFieldName]; ok && raw != nil {
+			switch typed := raw.(type) {
+			case bool:
+				value = strconv.FormatBool(typed)
+			default:
+				value = fmt.Sprint(typed)
+			}
+		}
+		if strings.TrimSpace(value) == "" {
+			value = mapping.DefaultValue
+		}
+		value, err := transform(value, mapping.Transformation)
+		if err != nil {
+			return nil, fmt.Errorf("mapping %q: %w", mapping.SourceFieldLabel, err)
+		}
+		if mapping.Required && strings.TrimSpace(value) == "" {
+			return nil, fmt.Errorf("%s is required but has no value or default", mapping.SourceFieldLabel)
+		}
+		prepared = append(prepared, preparedMapping{
+			selector: strings.TrimSpace(mapping.TargetSelector),
+			target:   mapping.TargetType,
+			value:    value,
+		})
+	}
+	return prepared, nil
+}
+
+func transform(value, operation string) (string, error) {
+	switch strings.TrimSpace(operation) {
+	case "":
+		return value, nil
+	case "trim":
+		return strings.TrimSpace(value), nil
+	case "uppercase":
+		return strings.ToUpper(value), nil
+	case "lowercase":
+		return strings.ToLower(value), nil
+	default:
+		return "", fmt.Errorf("unsupported transformation %q", operation)
+	}
+}
+
+func fillScript(mapping preparedMapping) (string, error) {
+	selector, err := json.Marshal(mapping.selector)
+	if err != nil {
+		return "", fmt.Errorf("encode selector: %w", err)
+	}
+	target, err := json.Marshal(mapping.target)
+	if err != nil {
+		return "", fmt.Errorf("encode target type: %w", err)
+	}
+	value, err := json.Marshal(mapping.value)
+	if err != nil {
+		return "", fmt.Errorf("encode field value: %w", err)
+	}
+	return fmt.Sprintf(`(() => {
+  let element;
+  try {
+    element = document.querySelector(%s);
+  } catch (error) {
+    return "invalid CSS selector: " + error.message;
+  }
+  if (!element) return "no element found";
+  const targetType = %s;
+  const value = %s;
+  if (targetType === "checkbox") {
+    if (!(element instanceof HTMLInputElement) || element.type !== "checkbox") {
+      return "target is not a checkbox";
+    }
+    element.checked = value.toLowerCase() === "true" || value === "1";
+  } else {
+    const expected = {
+      input: HTMLInputElement,
+      select: HTMLSelectElement,
+      textarea: HTMLTextAreaElement,
+    }[targetType];
+    if (!expected || !(element instanceof expected)) return "target element type does not match";
+    if (targetType === "input" && ["checkbox", "radio"].includes(element.type)) {
+      return "use the checkbox target type for checkbox inputs";
+    }
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), "value").set;
+    setter.call(element, value);
+    if (targetType === "select" && element.value !== value) return "value is not an available select option";
+  }
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+  element.dispatchEvent(new Event("change", { bubbles: true }));
+  return "";
+})()`, selector, target, value), nil
+}

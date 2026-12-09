@@ -1,18 +1,24 @@
 # WebForm
 
-WebForm is a configurable desktop application for managing structured local data and, over time, automating web form submissions using a real browser.
+WebForm is a configurable desktop application for managing structured local
+data and filling mapped fields on external websites using a real browser.
 
 The current implementation provides:
 
 - Wails v2 desktop application foundation
 - SQLite initialization and the system configuration schema
 - Metadata-driven data entities and physical SQLite tables
-- Automatically generated entity and record management UI
-- A lightweight vanilla frontend using HTML and DaisyUI
+- Generated entity and record creation/listing UI
+- A lightweight HTML/HTMX/DaisyUI frontend using Go-rendered templates
+- Website, browser-profile, form, and CSS field-mapping configuration
+- Visible Chrome record filling with persistent profiles and manual submission
 
 See [docs/functionalities.md](docs/functionalities.md) for a detailed
 description of current features, development browser access, and functionality
 that is still planned.
+
+Track implementation progress against the original product plan in
+[docs/implementation-status.md](docs/implementation-status.md).
 
 Technical documentation:
 
@@ -25,9 +31,11 @@ Technical documentation:
 
 Requirements:
 
-- Go 1.23 or newer
+- Go 1.26 or newer
 - Node.js and npm
 - Wails CLI
+- Google Chrome or Chromium discoverable by chromedp (usually through `PATH`)
+  for website form filling
 - On Ubuntu, GTK 3 and WebKit2GTK 4.1 development packages:
   `sudo apt-get install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev`
 
