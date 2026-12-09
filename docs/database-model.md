@@ -1,0 +1,155 @@
+# Database model and relationships
+
+This document describes the SQLite schema currently initialized by WebForm,
+including the metadata tables, generated record tables, and the intended
+relationships between them.
+
+## Database lifecycle and location
+
+At application startup, `database.Open("")` resolves the user's configuration
+directory and opens `webform/webform.db` inside a `webform` subdirectory. The
+directory is created when needed. `DB.Initialize` creates system tables using
+`CREATE TABLE IF NOT EXISTS` and inserts the `initialized` app setting.
+
+The database uses SQLite through `database/sql` and the pure-Go
+`modernc.org/sqlite` driver. The connection pool is limited to one connection.
+Entity metadata and its physical table are created in a single transaction.
+
+## Model overview
+
+The schema has three logical parts:
+
+1. **Application and integration configuration** — settings, browser profiles,
+   websites, workflows, forms, and field mappings.
+2. **Data-structure metadata** — entities, field definitions, and entity
+   relationship definitions.
+3. **User records** — one generated SQLite table for each entity.
+
+The diagram shows the foreign-key relationships declared by the schema.
+
+```mermaid
+erDiagram
+    BROWSER_PROFILES o|--o{ WEBSITES : selected_by
+    WEBSITES ||--o{ WORKFLOWS : owns
+    WORKFLOWS ||--o{ WORKFLOW_STEPS : contains
+    WEBSITES ||--o{ WEBSITE_FORMS : offers
+    WORKFLOWS o|--o{ WEBSITE_FORMS : navigates_to
+    DATA_ENTITIES o|--o{ WEBSITE_FORMS : supplies_data
+    WEBSITE_FORMS ||--o{ FIELD_MAPPINGS : maps
+    DATA_FIELDS ||--o{ FIELD_MAPPINGS : sources
+    DATA_ENTITIES ||--o{ DATA_FIELDS : defines
+    DATA_ENTITIES ||--o{ ENTITY_RELATIONS : source_entity
+    DATA_ENTITIES ||--o{ ENTITY_RELATIONS : target_entity
+```
+
+`AUTOMATION_RUN_STEPS` and `AUTOMATION_LOGS` contain `run_id` columns intended
+to refer to `AUTOMATION_RUNS`; `WEBSITE_FORMS` also contains identifiers for
+websites, workflows, and entities. The schema currently does not declare
+foreign-key constraints for those columns on those tables, so those links are
+conventions rather than database-enforced relationships and are not shown in
+the diagram.
+
+## System tables
+
+| Table | Purpose and key columns |
+| --- | --- |
+| `app_settings` | Key/value application settings. `key` is the primary key. |
+| `browser_profiles` | Named browser profile directories and an active flag. |
+| `websites` | Website name, base/login URLs, optional browser profile, description, active flag. |
+| `workflows` | A named navigation workflow belonging to a website. |
+| `workflow_steps` | Ordered workflow actions, including action type, selector, value, and timeout. |
+| `website_forms` | Website form configuration, optional workflow/entity IDs, target URL, submit/success selectors, confirmation flag. |
+| `field_mappings` | Source data-field ID mapped to a target selector and target type, with required, transformation, and default-value metadata. |
+| `automation_runs` | Run status, selected website/form/entity/record identifiers, timestamps, and error text. |
+| `automation_run_steps` | Ordered status entries associated by `run_id`. |
+| `automation_logs` | Level/message entries associated by `run_id`. |
+
+These tables establish configuration storage for planned features. The current
+application UI and services do not yet create websites, workflows, mappings,
+or automation runs.
+
+## Entity and field metadata
+
+### `data_entities`
+
+Each user-defined data structure has one row containing:
+
+- `id`: integer primary key.
+- `name`: display name.
+- `singular_name`: optional singular label.
+- `table_name`: generated physical table name; unique.
+- `description`, `active`, and creation/update timestamps.
+
+The physical table name is generated from the entity name by lowercasing and
+normalizing its characters, then adding `data_`. For example, `Customer` maps
+to `data_customer`.
+
+### `data_fields`
+
+Each field definition belongs to an entity through `entity_id`. The
+`UNIQUE(entity_id, name)` constraint prevents duplicate normalized field names
+within one entity. Field metadata includes:
+
+- `name` and display `label`.
+- `field_type`.
+- `required` and `unique_value` flags.
+- Optional `default_value`.
+- Display `position`.
+
+Field types are metadata values translated to SQLite storage types when the
+physical table is created:
+
+| Metadata types | SQLite column type |
+| --- | --- |
+| `text`, `email`, `phone`, `lookup`, `relationship`, `json`, `date`, `datetime` | `TEXT` |
+| `boolean`, `integer` | `INTEGER` |
+| `decimal`, `number` | `REAL` |
+
+The required and unique flags become `NOT NULL` and `UNIQUE` constraints on the
+generated columns. A non-empty default value is added as a SQL default.
+Metadata validation does not currently validate that entered values conform
+to their declared type.
+
+## Generated record tables
+
+Every entity gets a physical SQLite table with:
+
+- `id INTEGER PRIMARY KEY AUTOINCREMENT`.
+- `created_at` and `updated_at` timestamp columns.
+- One column per field, using its generated `name` and the mapped SQLite type.
+
+Field values are stored directly in those tables rather than as one JSON
+document. `CreateRecord` accepts a map of field names to values, checks that
+required values are present, and inserts the record. `ListRecords` reads the
+record columns and returns rows newest-first.
+
+Currently, there are no record update/delete operations, no pagination, and no
+automatically generated foreign keys between record tables.
+
+## Relationship metadata
+
+`entity_relations` records a source entity, target entity, relation name, and
+relation type. The source and target IDs have foreign keys to
+`data_entities(id)`. This is relationship metadata only: it does not create a
+column on either generated record table or connect individual records.
+
+The `relationship` field type is stored as text. Related-record selection,
+referential integrity between dynamic record tables, and relationship-aware
+queries are not implemented yet.
+
+## Foreign-key enforcement
+
+The schema contains foreign-key declarations, and initialization attempts to
+enable SQLite foreign-key enforcement with `PRAGMA foreign_keys = ON`.
+SQLite does not change this setting while a transaction is active; the current
+initializer executes that pragma inside its schema transaction. As a result,
+foreign-key enforcement should not be assumed to be active for the current
+connection until this initialization detail is corrected and verified.
+
+## Current database boundaries
+
+- Entity and field metadata plus generated record tables are implemented.
+- Website, workflow, mapping, and automation tables are schema-only at present.
+- `entity_relations` stores entity-to-entity metadata, not record-to-record
+  links.
+- No migration or schema-upgrade framework is included.

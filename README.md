@@ -14,6 +14,12 @@ See [docs/functionalities.md](docs/functionalities.md) for a detailed
 description of current features, development browser access, and functionality
 that is still planned.
 
+Technical documentation:
+
+- [User workflow: from data to website form](docs/user-workflow.md)
+- [Database model and relationships](docs/database-model.md)
+- [Frontend and application logic](docs/frontend-and-app-logic.md)
+
 ## Development
 
 Requirements:

@@ -4,6 +4,9 @@ This document describes the functionality available in the current WebForm
 application. It distinguishes working features from the planned website
 automation capabilities so that the current state is clear.
 
+For the intended end-to-end user journey, see [User workflow: from data to
+website form](user-workflow.md).
+
 ## Current functionality
 
 ### Local application and database
