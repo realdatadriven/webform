@@ -10,6 +10,10 @@ The current implementation provides:
 - Automatically generated entity and record management UI
 - A lightweight vanilla frontend using HTML and DaisyUI
 
+See [docs/functionalities.md](docs/functionalities.md) for a detailed
+description of current features, development browser access, and functionality
+that is still planned.
+
 ## Development
 
 Requirements:
