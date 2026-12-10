@@ -1,24 +1,17 @@
 <div id="field-table-container" class="space-y-3">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <p class="text-sm opacity-70">{{.Page.Total}} fields</p>
-    <div class="flex items-center gap-2">
-      <label class="text-sm">Rows
-        <select name="limit" class="select select-bordered select-xs"
-          hx-get="/entities/{{.Entity.ID}}/fields?page=1"
-          hx-trigger="change" hx-include="this"
-          hx-target="#field-table-container" hx-swap="outerHTML">
-          <option value="10" {{if eq .Page.Limit 10}}selected{{end}}>10</option>
-          <option value="25" {{if eq .Page.Limit 25}}selected{{end}}>25</option>
-          <option value="50" {{if eq .Page.Limit 50}}selected{{end}}>50</option>
-          <option value="100" {{if eq .Page.Limit 100}}selected{{end}}>100</option>
-        </select>
-      </label>
-      <button class="btn btn-xs" hx-get="/entities/{{.Entity.ID}}/fields?page={{.Page.Previous}}&limit={{.Page.Limit}}"
-        hx-target="#field-table-container" hx-swap="outerHTML" {{if eq .Page.Number 1}}disabled{{end}}>Previous</button>
-      <span class="text-sm">Page {{.Page.Number}} / {{.Page.Pages}}</span>
-      <button class="btn btn-xs" hx-get="/entities/{{.Entity.ID}}/fields?page={{.Page.Next}}&limit={{.Page.Limit}}"
-        hx-target="#field-table-container" hx-swap="outerHTML" {{if ge .Page.Number .Page.Pages}}disabled{{end}}>Next</button>
-    </div>
+    <label class="text-sm">Rows
+      <select name="limit" class="select select-bordered select-xs"
+        hx-get="/entities/{{.Entity.ID}}/fields?page=1"
+        hx-trigger="change" hx-include="this"
+        hx-target="#field-table-container" hx-swap="outerHTML">
+        <option value="10" {{if eq .Page.Limit 10}}selected{{end}}>10</option>
+        <option value="25" {{if eq .Page.Limit 25}}selected{{end}}>25</option>
+        <option value="50" {{if eq .Page.Limit 50}}selected{{end}}>50</option>
+        <option value="100" {{if eq .Page.Limit 100}}selected{{end}}>100</option>
+      </select>
+    </label>
   </div>
   <div class="overflow-x-auto">
     <table class="table table-sm">
@@ -42,5 +35,12 @@
         {{end}}
       </tbody>
     </table>
+  </div>
+  <div class="flex flex-wrap items-center justify-center gap-2">
+    <button class="btn btn-xs" hx-get="/entities/{{.Entity.ID}}/fields?page={{.Page.Previous}}&limit={{.Page.Limit}}"
+      hx-target="#field-table-container" hx-swap="outerHTML" {{if eq .Page.Number 1}}disabled{{end}}>Previous</button>
+    <span class="text-sm">Page {{.Page.Number}} / {{.Page.Pages}}</span>
+    <button class="btn btn-xs" hx-get="/entities/{{.Entity.ID}}/fields?page={{.Page.Next}}&limit={{.Page.Limit}}"
+      hx-target="#field-table-container" hx-swap="outerHTML" {{if ge .Page.Number .Page.Pages}}disabled{{end}}>Next</button>
   </div>
 </div>
