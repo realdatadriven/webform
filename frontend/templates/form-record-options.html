@@ -1,0 +1,27 @@
+<div class="space-y-2">
+  <select name="record_id" class="select select-bordered w-full" required>
+    {{range .Records}}
+    <option value="{{.ID}}">{{.Label}}</option>
+    {{end}}
+  </select>
+  <div class="flex items-center gap-2">
+    <label class="text-sm">Rows
+      <select name="limit" class="select select-bordered select-xs"
+        hx-get="/website-forms/{{.Form.ID}}/records?page=1"
+        hx-trigger="change" hx-include="this"
+        hx-target="#form-record-options" hx-swap="innerHTML">
+        <option value="10" {{if eq .Page.Limit 10}}selected{{end}}>10</option>
+        <option value="25" {{if eq .Page.Limit 25}}selected{{end}}>25</option>
+        <option value="50" {{if eq .Page.Limit 50}}selected{{end}}>50</option>
+        <option value="100" {{if eq .Page.Limit 100}}selected{{end}}>100</option>
+      </select>
+    </label>
+    <button type="button" class="btn btn-xs"
+      hx-get="/website-forms/{{.Form.ID}}/records?page={{.Page.Previous}}&limit={{.Page.Limit}}"
+      hx-target="#form-record-options" hx-swap="innerHTML" {{if eq .Page.Number 1}}disabled{{end}}>Previous</button>
+    <span class="text-sm">Page {{.Page.Number}} / {{.Page.Pages}} ({{.Page.Total}} records)</span>
+    <button type="button" class="btn btn-xs"
+      hx-get="/website-forms/{{.Form.ID}}/records?page={{.Page.Next}}&limit={{.Page.Limit}}"
+      hx-target="#form-record-options" hx-swap="innerHTML" {{if ge .Page.Number .Page.Pages}}disabled{{end}}>Next</button>
+  </div>
+</div>

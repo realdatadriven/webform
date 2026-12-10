@@ -88,3 +88,82 @@ func TestCreateWebsiteRejectsNonHTTPURL(t *testing.T) {
 		t.Fatal("expected invalid URL error")
 	}
 }
+
+func TestUpdateAndDeleteWebsiteFormMappings(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(filepath.Join(t.TempDir(), "update-website.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close database: %v", err)
+		}
+	})
+	entity, err := data.NewService(db).CreateEntity(ctx, data.Entity{Name: "Contact"}, []data.Field{
+		{Name: "email", Label: "Email", FieldType: "email"},
+		{Name: "name", Label: "Name", FieldType: "text"},
+	})
+	if err != nil {
+		t.Fatalf("create entity: %v", err)
+	}
+	service := NewService(db, filepath.Join(t.TempDir(), "profiles"))
+	website, err := service.CreateWebsite(ctx, Website{
+		Name: "Portal", BaseURL: "https://example.test",
+	}, "Portal profile")
+	if err != nil {
+		t.Fatalf("create website: %v", err)
+	}
+	website, err = service.UpdateWebsite(ctx, Website{
+		ID: website.ID, Name: "Updated portal", BaseURL: "https://example.test",
+	}, "Portal profile")
+	if err != nil {
+		t.Fatalf("update website: %v", err)
+	}
+	if website.Name != "Updated portal" {
+		t.Fatalf("unexpected updated website name: %q", website.Name)
+	}
+	form, err := service.CreateForm(ctx, Form{
+		WebsiteID: website.ID,
+		Name:      "Contact",
+		Entity:    entity,
+	}, []FieldMapping{{
+		SourceFieldID: entity.Fields[0].ID, TargetSelector: "#email", TargetType: "input",
+	}})
+	if err != nil {
+		t.Fatalf("create form: %v", err)
+	}
+	updated, err := service.UpdateForm(ctx, Form{
+		ID: form.ID, WebsiteID: website.ID, Name: "Updated contact",
+		Entity: entity,
+	}, []FieldMapping{
+		{SourceFieldID: entity.Fields[0].ID, TargetSelector: "#email-address", TargetType: "input"},
+		{SourceFieldID: entity.Fields[1].ID, TargetSelector: "#full-name", TargetType: "input"},
+	})
+	if err != nil {
+		t.Fatalf("update form: %v", err)
+	}
+	if updated.Name != "Updated contact" || len(updated.Mappings) != 2 ||
+		updated.Mappings[0].TargetSelector != "#email-address" {
+		t.Fatalf("unexpected updated form: %#v", updated)
+	}
+	mappingPage, mappingTotal, err := service.ListMappingsPage(ctx, form.ID, 1, 1)
+	if err != nil {
+		t.Fatalf("list mappings page: %v", err)
+	}
+	if mappingTotal != 2 || len(mappingPage) != 1 {
+		t.Fatalf("unexpected mapping page: total=%d mappings=%d", mappingTotal, len(mappingPage))
+	}
+	if err := service.DeleteForm(ctx, form.ID); err != nil {
+		t.Fatalf("delete form: %v", err)
+	}
+	if _, err := service.GetForm(ctx, form.ID); err == nil {
+		t.Fatal("expected deleted form not to exist")
+	}
+	if err := service.DeleteWebsite(ctx, website.ID); err != nil {
+		t.Fatalf("delete website: %v", err)
+	}
+	if _, err := service.GetWebsite(ctx, website.ID); err == nil {
+		t.Fatal("expected deleted website not to exist")
+	}
+}

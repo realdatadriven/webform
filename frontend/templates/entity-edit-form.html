@@ -1,0 +1,24 @@
+<div class="card bg-base-100 shadow">
+  <div class="card-body">
+    <h3 class="card-title">Edit {{.Name}}</h3>
+    <form hx-post="/entities/{{.ID}}" hx-target="#workspace" hx-swap="innerHTML">
+      <div class="grid gap-4 md:grid-cols-2">
+        <label class="form-control">
+          <span class="label-text mb-1">Name</span>
+          <input name="name" class="input input-bordered" value="{{.Name}}" required />
+        </label>
+        <label class="form-control">
+          <span class="label-text mb-1">Singular name</span>
+          <input name="singular_name" class="input input-bordered" value="{{.SingularName}}" />
+        </label>
+        <label class="form-control md:col-span-2">
+          <span class="label-text mb-1">Description</span>
+          <textarea name="description" class="textarea textarea-bordered">{{.Description}}</textarea>
+        </label>
+      </div>
+      <div class="card-actions justify-end mt-4">
+        <button type="submit" class="btn btn-primary">Save changes</button>
+      </div>
+    </form>
+  </div>
+</div>

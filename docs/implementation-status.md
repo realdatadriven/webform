@@ -1,6 +1,6 @@
 # Implementation status against the initial plan
 
-Last reviewed: 2026-12-09
+Last reviewed: 2026-12-10
 
 This tracker compares the current WebForm implementation with the initial
 product plan supplied in the conversation. It is a status summary, not a
@@ -16,10 +16,12 @@ replacement for the detailed [functionality guide](functionalities.md) or
 
 ## Current summary
 
-WebForm has a working Wails desktop application, local SQLite data management,
-website and form configuration, CSS field mappings, and visible Chrome
-autofill from a selected local record. Users authenticate, navigate to the
-target form, review the filled values, and submit on the website themselves.
+WebForm has a working Wails desktop application that starts fullscreen, local
+SQLite data management with editable entities, fields, and records, editable
+website/form/mapping configuration, paginated tables, CSS field mappings, and
+visible Chrome autofill from a selected local record. Users authenticate,
+navigate to the target form, review the filled values, and submit on the
+website themselves.
 
 The initial plan's full end-to-end automation MVP is **not complete**. In
 particular, configurable navigation workflows, application-managed
@@ -30,9 +32,9 @@ implemented.
 
 | Area | Status | Current implementation |
 | --- | --- | --- |
-| Desktop foundation | `[x] Done` | Wails v2 application, Go backend, HTML/HTMX/DaisyUI UI, and SQLite startup initialization. |
-| Dynamic data management | `[~] Partial` | Metadata-defined entities and physical tables; generated create and list interfaces. Editing, deletion, relationship configuration/use, and full type validation are absent. Relationship metadata has a schema table but no UI or record-level behavior. |
-| Website configuration | `[~] Partial` | Websites, persistent browser profiles, forms, and field mappings can be created and used. Configuration editing/deletion and workflow setup are absent. |
+| Desktop foundation | `[x] Done` | Fullscreen Wails v2 application, Go backend, HTML/HTMX/DaisyUI UI, and SQLite startup initialization. |
+| Dynamic data management | `[~] Partial` | Metadata-defined entities and physical tables; entity/field/record create, edit, and delete interfaces. Record and field tables have configurable row limits and pagination. Relationship configuration/use and full type validation remain absent. |
+| Website configuration | `[~] Partial` | Websites, persistent browser profiles, forms, and field mappings can be created, edited, and removed. Mapping lists are paginated; workflow setup is absent. |
 | Browser integration | `[~] Partial` | Visible Chrome opens with an app-owned profile and fills mapped controls. Navigation beyond the initial URL is manual. |
 | Mapping and preparation | `[~] Partial` | Direct source fields, required mappings, defaults, and trim/uppercase/lowercase transformations. Advanced mapping rules and selector inspection are absent. |
 | Execution management | `[~] Partial` | A selected record can be loaded and filled for user review. No execution coordinator, app-level submission confirmation, or resumable run exists. |
@@ -44,6 +46,7 @@ implemented.
 ### Phase 1 - Application foundation: done
 
 - [x] Wails desktop shell and Go application lifecycle.
+- [x] Start the Wails application in fullscreen mode.
 - [x] SQLite open/create and repeatable system-schema initialization.
 - [x] HTML templates, HTMX interactions, and DaisyUI styling without a
   JavaScript application framework.
@@ -56,11 +59,13 @@ implemented.
 - [x] Define entities and fields in metadata.
 - [x] Generate a physical SQLite table when an entity is created.
 - [x] Generate record-entry controls from field metadata.
-- [x] Create and list records.
+- [x] Create, edit, list, and delete records.
+- [x] Edit entity details and add, edit, or remove fields while preserving
+  retained record data.
+- [x] Paginate records and fields with selectable row limits.
 - [x] Enforce required and unique field constraints.
 - [~] Field types exist, but specialized validation is incomplete; lookup
   fields currently behave like text fields.
-- [ ] Edit and delete entities, fields, and records.
 - [ ] Configure and use one-to-many, many-to-one, and lookup relationships.
 - [ ] Select related records in generated forms.
 
@@ -86,8 +91,9 @@ implemented.
 - [x] Configure target URLs and CSS field mappings.
 - [x] Configure target control type, required mapping, default value, and basic
   text transformations.
-- [ ] Edit, delete, activate, or deactivate website and form configurations
-  from the UI.
+- [x] Edit and delete website and form configurations from the UI.
+- [x] Edit and remove form field mappings; mapping lists have selectable row
+  limits and pagination.
 - [ ] Configure workflows and associate them with forms.
 - [ ] Configure/test selectors against the currently open page.
 - [ ] Add static/conditional/concatenated mappings, date formatting,
@@ -121,10 +127,10 @@ implemented.
 
 | Plan criterion | Status | Notes |
 | --- | --- | --- |
-| Create a website configuration | `[x] Done` | Creation is supported; editing/deletion are not. |
-| Define a data structure and generate its table/interface | `[~] Partial` | Table and create/list UI are generated; full CRUD and relationship support are missing. |
-| Create a local record | `[x] Done` | Required and unique constraints are enforced. |
-| Configure a website form and CSS selectors | `[x] Done` | Form and mapping creation are supported. |
+| Create a website configuration | `[x] Done` | Website configuration supports editing and deletion. |
+| Define a data structure and generate its table/interface | `[~] Partial` | Entity, field, and record CRUD is available; relationships are not. Records and fields use paginated tables. |
+| Create a local record | `[x] Done` | Records can be edited and deleted; required and unique constraints are enforced. |
+| Configure a website form and CSS selectors | `[x] Done` | Forms and mappings support editing and deletion; mapping lists are paginated. |
 | Map local fields to website fields | `[x] Done` | Direct fields, required checks, defaults, and basic text transforms are supported. |
 | Start an execution and open the configured profile | `[~] Partial` | The record is selected and Chrome can be opened; there is no persisted execution lifecycle. |
 | Authenticate and complete CAPTCHA manually | `[x] Done` | User performs these actions directly in Chrome. |
@@ -136,14 +142,12 @@ implemented.
 
 ## Suggested next implementation sequence
 
-1. Add edit/delete and active-state management for websites and forms, with
-   appropriate validation and tests.
-2. Implement reusable workflow definitions and safe browser actions, including
+1. Implement reusable workflow definitions and safe browser actions, including
    explicit human-interaction pauses.
-3. Add a persisted execution lifecycle and user confirmation boundary.
-4. Implement outcome verification and execution history, with duplicate-
+2. Add a persisted execution lifecycle and user confirmation boundary.
+3. Implement outcome verification and execution history, with duplicate-
    submission safeguards.
-5. Expand data relationships and mapping capabilities, then add diagnostics,
+4. Expand data relationships and mapping capabilities, then add diagnostics,
    import/export, and visual selector tooling.
 
 For current operational details and limitations, see

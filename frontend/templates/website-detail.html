@@ -8,14 +8,30 @@
         <div><dt class="font-semibold">Login URL</dt><dd>{{if .Website.LoginURL}}{{.Website.LoginURL}}{{else}}Not configured{{end}}</dd></div>
         <div><dt class="font-semibold">Browser profile</dt><dd>{{.Website.BrowserProfileName}}</dd></div>
       </dl>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-outline btn-sm"
+          hx-get="/websites/{{.Website.ID}}/edit"
+          hx-target="#website-form-editor" hx-swap="innerHTML">Edit website</button>
+        <button class="btn btn-error btn-sm"
+          hx-post="/websites/{{.Website.ID}}/delete"
+          hx-target="#workspace" hx-swap="innerHTML"
+          hx-confirm="Delete this website and all of its forms and mappings?">Delete website</button>
+      </div>
       <div class="divider">Configured forms</div>
       {{if .Forms}}
       <div class="space-y-2">
         {{range .Forms}}
-        <button class="btn btn-block justify-start btn-ghost"
-          hx-get="/website-forms/{{.ID}}"
-          hx-target="#website-form-detail"
-          hx-swap="innerHTML">{{.Name}}</button>
+        <div class="flex items-center gap-2">
+          <button class="btn flex-1 justify-start btn-ghost"
+            hx-get="/website-forms/{{.ID}}"
+            hx-target="#website-form-detail"
+            hx-swap="innerHTML">{{.Name}}</button>
+          <button class="btn btn-xs" hx-get="/website-forms/{{.ID}}/edit"
+            hx-target="#website-form-editor" hx-swap="innerHTML">Edit</button>
+          <button class="btn btn-xs btn-error" hx-post="/website-forms/{{.ID}}/delete"
+            hx-target="#workspace" hx-swap="innerHTML"
+            hx-confirm="Delete this configured form and its mappings?">Delete</button>
+        </div>
         {{end}}
       </div>
       {{else}}

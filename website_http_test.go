@@ -55,6 +55,13 @@ func TestWebsiteConfigurationAndRecordSelectionRoutes(t *testing.T) {
 	}
 	handler := app.handler()
 
+	newWebsiteResponse := httptest.NewRecorder()
+	handler.ServeHTTP(newWebsiteResponse, httptest.NewRequest(http.MethodGet, "/websites/new", nil))
+	if newWebsiteResponse.Code != http.StatusOK ||
+		!strings.Contains(newWebsiteResponse.Body.String(), "Configure website") {
+		t.Fatalf("new website form: status=%d body=%s", newWebsiteResponse.Code, newWebsiteResponse.Body.String())
+	}
+
 	websiteForm := url.Values{
 		"name":         {"Example portal"},
 		"base_url":     {"https://example.test"},
@@ -70,6 +77,13 @@ func TestWebsiteConfigurationAndRecordSelectionRoutes(t *testing.T) {
 	}
 
 	websiteID := int64(1)
+	websiteEditResponse := httptest.NewRecorder()
+	handler.ServeHTTP(websiteEditResponse, httptest.NewRequest(http.MethodGet,
+		"/websites/"+strconv.FormatInt(websiteID, 10)+"/edit", nil))
+	if websiteEditResponse.Code != http.StatusOK ||
+		!strings.Contains(websiteEditResponse.Body.String(), "Edit website") {
+		t.Fatalf("website edit form: status=%d body=%s", websiteEditResponse.Code, websiteEditResponse.Body.String())
+	}
 	editorResponse := httptest.NewRecorder()
 	handler.ServeHTTP(editorResponse, httptest.NewRequest(http.MethodGet,
 		"/websites/"+strconv.FormatInt(websiteID, 10)+"/forms/new", nil))
@@ -98,6 +112,14 @@ func TestWebsiteConfigurationAndRecordSelectionRoutes(t *testing.T) {
 	handler.ServeHTTP(formResponse, createForm)
 	if formResponse.Code != http.StatusOK || !strings.Contains(formResponse.Body.String(), "Contact form") {
 		t.Fatalf("create form response: status=%d body=%s", formResponse.Code, formResponse.Body.String())
+	}
+
+	formEditResponse := httptest.NewRecorder()
+	handler.ServeHTTP(formEditResponse, httptest.NewRequest(http.MethodGet,
+		"/website-forms/1/edit", nil))
+	if formEditResponse.Code != http.StatusOK ||
+		!strings.Contains(formEditResponse.Body.String(), "#email") {
+		t.Fatalf("form edit response: status=%d body=%s", formEditResponse.Code, formEditResponse.Body.String())
 	}
 
 	detailResponse := httptest.NewRecorder()

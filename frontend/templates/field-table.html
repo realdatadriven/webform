@@ -1,0 +1,46 @@
+<div id="field-table-container" class="space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <p class="text-sm opacity-70">{{.Page.Total}} fields</p>
+    <div class="flex items-center gap-2">
+      <label class="text-sm">Rows
+        <select name="limit" class="select select-bordered select-xs"
+          hx-get="/entities/{{.Entity.ID}}/fields?page=1"
+          hx-trigger="change" hx-include="this"
+          hx-target="#field-table-container" hx-swap="outerHTML">
+          <option value="10" {{if eq .Page.Limit 10}}selected{{end}}>10</option>
+          <option value="25" {{if eq .Page.Limit 25}}selected{{end}}>25</option>
+          <option value="50" {{if eq .Page.Limit 50}}selected{{end}}>50</option>
+          <option value="100" {{if eq .Page.Limit 100}}selected{{end}}>100</option>
+        </select>
+      </label>
+      <button class="btn btn-xs" hx-get="/entities/{{.Entity.ID}}/fields?page={{.Page.Previous}}&limit={{.Page.Limit}}"
+        hx-target="#field-table-container" hx-swap="outerHTML" {{if eq .Page.Number 1}}disabled{{end}}>Previous</button>
+      <span class="text-sm">Page {{.Page.Number}} / {{.Page.Pages}}</span>
+      <button class="btn btn-xs" hx-get="/entities/{{.Entity.ID}}/fields?page={{.Page.Next}}&limit={{.Page.Limit}}"
+        hx-target="#field-table-container" hx-swap="outerHTML" {{if ge .Page.Number .Page.Pages}}disabled{{end}}>Next</button>
+    </div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="table table-sm">
+      <thead><tr><th>Field</th><th>Type</th><th>Constraints</th><th>Actions</th></tr></thead>
+      <tbody>
+        {{range .Fields}}
+        <tr>
+          <td><div class="font-medium">{{.Label}}</div><div class="text-xs opacity-70">{{.Name}}</div></td>
+          <td>{{.FieldType}}</td>
+          <td>{{if .Required}}Required {{end}}{{if .Unique}}Unique{{end}}</td>
+          <td class="flex gap-2">
+            <button class="btn btn-xs" hx-get="/entities/{{.EntityID}}/fields/{{.ID}}/edit"
+              hx-target="#field-editor" hx-swap="innerHTML">Edit</button>
+            <button class="btn btn-xs btn-error" hx-post="/entities/{{.EntityID}}/fields/{{.ID}}/delete"
+              hx-target="#workspace" hx-swap="innerHTML"
+              hx-confirm="Delete this field and its values from every record?">Delete</button>
+          </td>
+        </tr>
+        {{else}}
+        <tr><td colspan="4" class="opacity-70">No fields.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+</div>

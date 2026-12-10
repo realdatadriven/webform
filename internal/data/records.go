@@ -8,6 +8,33 @@ import (
 	"strings"
 )
 
+type Page struct {
+	Number int
+	Limit  int
+	Total  int
+}
+
+func (p Page) Pages() int {
+	if p.Total == 0 {
+		return 1
+	}
+	return (p.Total-1)/p.Limit + 1
+}
+
+func (p Page) Previous() int {
+	if p.Number > 1 {
+		return p.Number - 1
+	}
+	return 1
+}
+
+func (p Page) Next() int {
+	if p.Number < p.Pages() {
+		return p.Number + 1
+	}
+	return p.Pages()
+}
+
 func (s *Service) GetEntity(ctx context.Context, entityID int64) (Entity, error) {
 	var entity Entity
 	err := s.db.SQL.QueryRowContext(ctx, `
@@ -72,9 +99,25 @@ func (s *Service) CreateRecord(ctx context.Context, entityID int64, values map[s
 }
 
 func (s *Service) ListRecords(ctx context.Context, entityID int64) ([]map[string]interface{}, error) {
+	records, _, err := s.ListRecordsPage(ctx, entityID, 1, int(^uint(0)>>1))
+	return records, err
+}
+
+func (s *Service) ListRecordsPage(ctx context.Context, entityID int64, page, limit int) ([]map[string]interface{}, int, error) {
 	entity, err := s.GetEntity(ctx, entityID)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	if page < 1 || limit < 1 {
+		return nil, 0, fmt.Errorf("page and limit must be positive")
+	}
+	var total int
+	if err := s.db.SQL.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM "+quoteIdentifier(entity.TableName)).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count records: %w", err)
+	}
+	if total == 0 || page > (total-1)/limit+1 {
+		return []map[string]interface{}{}, total, nil
 	}
 
 	columnNames := []string{"id", "created_at", "updated_at"}
@@ -86,11 +129,12 @@ func (s *Service) ListRecords(ctx context.Context, entityID int64) ([]map[string
 		quoted = append(quoted, quoteIdentifier(name))
 	}
 
-	statement := fmt.Sprintf("SELECT %s FROM %s ORDER BY id DESC",
+	offset := (page - 1) * limit
+	statement := fmt.Sprintf("SELECT %s FROM %s ORDER BY id DESC LIMIT ? OFFSET ?",
 		strings.Join(quoted, ", "), quoteIdentifier(entity.TableName))
-	rows, err := s.db.SQL.QueryContext(ctx, statement)
+	rows, err := s.db.SQL.QueryContext(ctx, statement, limit, offset)
 	if err != nil {
-		return nil, fmt.Errorf("list records: %w", err)
+		return nil, 0, fmt.Errorf("list records: %w", err)
 	}
 	defer rows.Close()
 
@@ -102,7 +146,7 @@ func (s *Service) ListRecords(ctx context.Context, entityID int64) ([]map[string
 			destinations[index] = &values[index]
 		}
 		if err := rows.Scan(destinations...); err != nil {
-			return nil, fmt.Errorf("scan record: %w", err)
+			return nil, 0, fmt.Errorf("scan record: %w", err)
 		}
 		record := make(map[string]interface{}, len(columnNames))
 		for index, name := range columnNames {
@@ -111,9 +155,64 @@ func (s *Service) ListRecords(ctx context.Context, entityID int64) ([]map[string
 		result = append(result, record)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate records: %w", err)
+		return nil, 0, fmt.Errorf("iterate records: %w", err)
 	}
-	return result, nil
+	return result, total, nil
+}
+
+func (s *Service) UpdateRecord(ctx context.Context, entityID, recordID int64, values map[string]interface{}) error {
+	entity, err := s.GetEntity(ctx, entityID)
+	if err != nil {
+		return err
+	}
+	columns := make([]string, 0, len(entity.Fields))
+	args := make([]interface{}, 0, len(entity.Fields)+1)
+	for _, field := range entity.Fields {
+		value, exists := values[field.Name]
+		if !exists {
+			return fmt.Errorf("%s is required", field.Label)
+		}
+		if field.Required && (value == nil || strings.TrimSpace(fmt.Sprint(value)) == "") {
+			return fmt.Errorf("%s is required", field.Label)
+		}
+		columns = append(columns, quoteIdentifier(field.Name)+" = ?")
+		args = append(args, value)
+	}
+	args = append(args, recordID)
+	statement := fmt.Sprintf("UPDATE %s SET %s, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+		quoteIdentifier(entity.TableName), strings.Join(columns, ", "))
+	result, err := s.db.SQL.ExecContext(ctx, statement, args...)
+	if err != nil {
+		return fmt.Errorf("update record: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check updated record: %w", err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("record not found")
+	}
+	return nil
+}
+
+func (s *Service) DeleteRecord(ctx context.Context, entityID, recordID int64) error {
+	entity, err := s.GetEntity(ctx, entityID)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.SQL.ExecContext(ctx,
+		"DELETE FROM "+quoteIdentifier(entity.TableName)+" WHERE id = ?", recordID)
+	if err != nil {
+		return fmt.Errorf("delete record: %w", err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check deleted record: %w", err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("record not found")
+	}
+	return nil
 }
 
 func (s *Service) GetRecord(ctx context.Context, entityID, recordID int64) (map[string]interface{}, error) {

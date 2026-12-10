@@ -3,38 +3,25 @@
     <h3 class="card-title">{{.Form.Name}}</h3>
     <p>{{if .Form.TargetURL}}{{.Form.TargetURL}}{{else}}No direct form URL; navigate to the form in Chrome after opening the website.{{end}}</p>
     <p class="text-sm opacity-70">Data structure: {{.Form.Entity.Name}} · Browser profile: {{.Form.Website.BrowserProfileName}}</p>
+    <button class="btn btn-outline btn-sm w-fit"
+      hx-get="/website-forms/{{.Form.ID}}/edit"
+      hx-target="#website-form-editor" hx-swap="innerHTML">Edit form and mappings</button>
     <div class="divider">Mappings</div>
-    <div class="overflow-x-auto">
-      <table class="table table-sm">
-        <thead><tr><th>Local field</th><th>Website selector</th><th>Element</th><th>Required</th></tr></thead>
-        <tbody>
-          {{range .Form.Mappings}}
-          <tr>
-            <td>{{.SourceFieldLabel}}</td>
-            <td><code>{{.TargetSelector}}</code></td>
-            <td>{{.TargetType}}</td>
-            <td>{{if .Required}}Yes{{else}}No{{end}}</td>
-          </tr>
-          {{end}}
-        </tbody>
-      </table>
-    </div>
+    {{template "mapping-table.html" .MappingsView}}
     <button type="button" class="btn btn-outline btn-sm w-fit"
       hx-post="/website-forms/{{.Form.ID}}/open"
       hx-target="#automation-status"
       hx-swap="innerHTML">Open website in Chrome</button>
-    {{if .Records}}
+    {{if .RecordsView.Page.Total}}
     <form hx-post="/website-forms/{{.Form.ID}}/fill"
       hx-target="#automation-status"
       hx-swap="innerHTML"
       class="flex flex-col gap-3 md:flex-row md:items-end">
       <label class="form-control flex-1">
         <span class="label-text mb-1">Record to load</span>
-        <select name="record_id" class="select select-bordered" required>
-          {{range .Records}}
-          <option value="{{.ID}}">{{.Label}}</option>
-          {{end}}
-        </select>
+        <div id="form-record-options">
+          {{template "form-record-options.html" .RecordsView}}
+        </div>
       </label>
       <button type="submit" class="btn btn-primary">Fill open form</button>
     </form>

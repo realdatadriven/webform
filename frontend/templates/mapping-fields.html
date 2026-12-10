@@ -1,40 +1,44 @@
 {{range .}}
-<div class="grid gap-2 items-end md:grid-cols-[1fr_1.5fr_130px_100px_1fr_140px] border-b pb-3">
-  <input type="hidden" name="source_field_id" value="{{.ID}}" />
+<div class="grid gap-2 items-end md:grid-cols-[1fr_1.5fr_130px_100px_1fr_140px_50px] border-b pb-3 mapping-row">
+  <input type="hidden" name="source_field_id" value="{{.Field.ID}}" />
   <div>
-    <div class="font-medium">{{.Label}}</div>
-    <div class="text-xs opacity-70">{{.Name}} · {{.FieldType}}</div>
+    <div class="font-medium">{{.Field.Label}}</div>
+    <div class="text-xs opacity-70">{{.Field.Name}} · {{.Field.FieldType}}</div>
   </div>
   <label class="form-control">
     <span class="label-text mb-1">Target CSS selector</span>
-    <input name="target_selector" class="input input-bordered input-sm" placeholder="#email" />
+    <input name="target_selector" class="input input-bordered input-sm" placeholder="#email"
+      value="{{.TargetSelector}}" />
   </label>
   <label class="form-control">
     <span class="label-text mb-1">Element</span>
     <select name="target_type" class="select select-bordered select-sm">
-      <option value="input">Input</option>
-      <option value="select">Select</option>
-      <option value="textarea">Textarea</option>
-      <option value="checkbox" {{if eq .FieldType "boolean"}}selected{{end}}>Checkbox</option>
+      <option value="input" {{if eq .TargetType "input"}}selected{{end}}>Input</option>
+      <option value="select" {{if eq .TargetType "select"}}selected{{end}}>Select</option>
+      <option value="textarea" {{if eq .TargetType "textarea"}}selected{{end}}>Textarea</option>
+      <option value="checkbox" {{if eq .TargetType "checkbox"}}selected{{end}}>Checkbox</option>
     </select>
   </label>
   <label class="label cursor-pointer justify-start gap-2">
-    <input type="checkbox" name="required" value="{{.ID}}" class="checkbox checkbox-sm" {{if .Required}}checked{{end}} />
+    <input type="checkbox" name="required" value="{{.Field.ID}}" class="checkbox checkbox-sm"
+      {{if .Required}}checked{{end}} />
     <span class="label-text">Required</span>
   </label>
   <label class="form-control">
     <span class="label-text mb-1">Default value</span>
-    <input name="default_value" class="input input-bordered input-sm" />
+    <input name="default_value" class="input input-bordered input-sm" value="{{.DefaultValue}}" />
   </label>
   <label class="form-control">
     <span class="label-text mb-1">Transform</span>
     <select name="transformation" class="select select-bordered select-sm">
-      <option value="">None</option>
-      <option value="trim">Trim spaces</option>
-      <option value="uppercase">Uppercase</option>
-      <option value="lowercase">Lowercase</option>
+      <option value="" {{if eq .Transformation ""}}selected{{end}}>None</option>
+      <option value="trim" {{if eq .Transformation "trim"}}selected{{end}}>Trim spaces</option>
+      <option value="uppercase" {{if eq .Transformation "uppercase"}}selected{{end}}>Uppercase</option>
+      <option value="lowercase" {{if eq .Transformation "lowercase"}}selected{{end}}>Lowercase</option>
     </select>
   </label>
+  <button type="button" class="btn btn-ghost btn-sm"
+    onclick="this.closest('.mapping-row').remove()">Remove</button>
 </div>
 {{else}}
 <p class="text-sm opacity-70">This data structure has no fields to map.</p>

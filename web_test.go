@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"html/template"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,6 +20,7 @@ func TestWebHandlerServesTemplateFragments(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open database: %v", err)
 	}
+
 	t.Cleanup(func() {
 		if err := db.Close(); err != nil {
 			t.Errorf("close database: %v", err)
@@ -74,5 +77,85 @@ func TestWebHandlerServesTemplateFragments(t *testing.T) {
 				t.Fatal("record table did not render the saved record")
 			}
 		})
+	}
+}
+
+func TestEntityEditAndDeleteRoutes(t *testing.T) {
+	db, err := database.Open(filepath.Join(t.TempDir(), "entity-crud.db"))
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Errorf("close database: %v", err)
+		}
+	})
+	views, err := template.ParseFS(templates, "frontend/templates/*.html")
+	if err != nil {
+		t.Fatalf("parse templates: %v", err)
+	}
+	service := data.NewService(db)
+	entity, err := service.CreateEntity(context.Background(), data.Entity{Name: "Contact"}, []data.Field{
+		{Name: "name", Label: "Name", FieldType: "text"},
+		{Name: "notes", Label: "Notes", FieldType: "text"},
+	})
+	if err != nil {
+		t.Fatalf("create entity: %v", err)
+	}
+	recordID, err := service.CreateRecord(context.Background(), entity.ID, map[string]interface{}{
+		"name": "Ada", "notes": "original",
+	})
+	if err != nil {
+		t.Fatalf("create record: %v", err)
+	}
+	app := &App{ctx: context.Background(), db: db, data: service, views: views}
+	handler := app.handler()
+	entityPath := "/entities/" + strconv.FormatInt(entity.ID, 10)
+
+	for _, path := range []string{
+		entityPath + "/edit",
+		entityPath + "/fields",
+		entityPath + "/fields/new",
+		entityPath + "/fields/" + strconv.FormatInt(entity.Fields[0].ID, 10) + "/edit",
+		entityPath + "/records?page=1&limit=10",
+		entityPath + "/records/" + strconv.FormatInt(recordID, 10) + "/edit",
+	} {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, path, nil))
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("GET %s: status=%d body=%s", path, recorder.Code, recorder.Body.String())
+		}
+	}
+
+	updateField := url.Values{
+		"name": {"full_name"}, "label": {"Full name"}, "field_type": {"text"},
+		"default_value": {""}, "required": {"true"},
+	}
+	request := httptest.NewRequest(http.MethodPost,
+		entityPath+"/fields/"+strconv.FormatInt(entity.Fields[0].ID, 10),
+		strings.NewReader(updateField.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Full name") {
+		t.Fatalf("update field: status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	updateRecord := url.Values{"value_full_name": {"Ada Lovelace"}, "value_notes": {"updated"}}
+	request = httptest.NewRequest(http.MethodPost,
+		entityPath+"/records/"+strconv.FormatInt(recordID, 10),
+		strings.NewReader(updateRecord.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Ada Lovelace") {
+		t.Fatalf("update record: status=%d body=%s", response.Code, response.Body.String())
+	}
+
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost,
+		entityPath+"/records/"+strconv.FormatInt(recordID, 10)+"/delete", nil))
+	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "Ada Lovelace") {
+		t.Fatalf("delete record: status=%d body=%s", response.Code, response.Body.String())
 	}
 }

@@ -1,32 +1,36 @@
 <div class="card bg-base-100 shadow">
   <div class="card-body">
-    <h2 class="card-title">Configure website</h2>
-    <form hx-post="/websites" hx-target="#workspace" hx-swap="innerHTML">
+    <h2 class="card-title">{{if .Edit}}Edit website{{else}}Configure website{{end}}</h2>
+    <form hx-post="{{if .Edit}}/websites/{{.Website.ID}}{{else}}/websites{{end}}" hx-target="#workspace" hx-swap="innerHTML">
       <div class="grid gap-4 md:grid-cols-2">
         <label class="form-control">
           <span class="label-text mb-1">Website name</span>
-          <input name="name" class="input input-bordered" placeholder="Customer portal" required />
+          <input name="name" class="input input-bordered" placeholder="Customer portal"
+            value="{{if .Edit}}{{.Website.Name}}{{end}}" required />
         </label>
         <label class="form-control">
           <span class="label-text mb-1">Browser profile</span>
-          <input name="profile_name" class="input input-bordered" placeholder="Customer portal" />
+          <input name="profile_name" class="input input-bordered" placeholder="Customer portal"
+            value="{{if .Edit}}{{.Website.BrowserProfileName}}{{end}}" />
           <span class="label-text-alt">A persistent Chrome profile is created or reused by name.</span>
         </label>
         <label class="form-control">
           <span class="label-text mb-1">Base URL</span>
-          <input name="base_url" type="url" class="input input-bordered" placeholder="https://example.com" required />
+          <input name="base_url" type="url" class="input input-bordered" placeholder="https://example.com"
+            value="{{if .Edit}}{{.Website.BaseURL}}{{end}}" required />
         </label>
         <label class="form-control">
           <span class="label-text mb-1">Login URL</span>
-          <input name="login_url" type="url" class="input input-bordered" placeholder="https://example.com/login" />
+          <input name="login_url" type="url" class="input input-bordered" placeholder="https://example.com/login"
+            value="{{if .Edit}}{{.Website.LoginURL}}{{end}}" />
         </label>
       </div>
       <label class="form-control mt-4">
         <span class="label-text mb-1">Description</span>
-        <textarea name="description" class="textarea textarea-bordered"></textarea>
+        <textarea name="description" class="textarea textarea-bordered">{{if .Edit}}{{.Website.Description}}{{end}}</textarea>
       </label>
       <div class="card-actions justify-end mt-4">
-        <button type="submit" class="btn btn-primary">Save website</button>
+        <button type="submit" class="btn btn-primary">{{if .Edit}}Save changes{{else}}Save website{{end}}</button>
       </div>
     </form>
   </div>
