@@ -271,6 +271,8 @@ func mapEditorRows(fields []data.Field, mappings []websites.FieldMapping) []mapp
 		row := mappingEditorRow{Field: field, TargetType: "input"}
 		if field.FieldType == "boolean" {
 			row.TargetType = "checkbox"
+		} else if field.FieldType == "upload" {
+			row.TargetType = "file"
 		}
 		if mapping, ok := byFieldID[field.ID]; ok {
 			row.TargetSelector = mapping.TargetSelector

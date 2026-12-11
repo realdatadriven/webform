@@ -9,6 +9,10 @@
       {{if eq .FieldType "boolean"}}
       <input type="checkbox" name="value_{{.Name}}" value="true" class="checkbox"
         {{if index $.Record .Name}}checked{{end}} />
+      {{else if eq .FieldType "upload"}}
+      <input type="text" name="value_{{.Name}}" class="input input-bordered"
+        placeholder="/path/to/file" value="{{index $.Record .Name}}"
+        {{if .Required}}required{{end}} />
       {{else}}
       <input type="{{if eq .FieldType "date"}}date{{else if eq .FieldType "datetime"}}datetime-local{{else}}text{{end}}"
         name="value_{{.Name}}" class="input input-bordered"

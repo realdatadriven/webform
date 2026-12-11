@@ -488,7 +488,7 @@ func normalizeMappings(mappings []FieldMapping) ([]FieldMapping, error) {
 			mapping.TargetType = "input"
 		}
 		switch mapping.TargetType {
-		case "input", "select", "textarea", "checkbox":
+		case "input", "select", "textarea", "checkbox", "file":
 		default:
 			return nil, fmt.Errorf("unsupported target type %q", mapping.TargetType)
 		}

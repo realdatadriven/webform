@@ -24,6 +24,7 @@
             <option value="integer" {{if and .Field (eq .Field.FieldType "integer")}}selected{{end}}>Integer</option>
             <option value="decimal" {{if and .Field (eq .Field.FieldType "decimal")}}selected{{end}}>Decimal</option>
             <option value="lookup" {{if and .Field (eq .Field.FieldType "lookup")}}selected{{end}}>Lookup</option>
+            <option value="upload" {{if and .Field (eq .Field.FieldType "upload")}}selected{{end}}>Upload</option>
             <option value="relationship" {{if and .Field (eq .Field.FieldType "relationship")}}selected{{end}}>Relationship</option>
             <option value="json" {{if and .Field (eq .Field.FieldType "json")}}selected{{end}}>JSON</option>
           </select>

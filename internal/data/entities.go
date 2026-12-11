@@ -501,7 +501,7 @@ func boolToInt(value bool) int {
 
 func fieldSQLType(fieldType string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(fieldType)) {
-	case "text", "email", "phone", "lookup", "relationship", "json":
+	case "text", "email", "phone", "lookup", "relationship", "json", "upload":
 		return "TEXT", true
 	case "date", "datetime":
 		return "TEXT", true

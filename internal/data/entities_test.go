@@ -23,6 +23,7 @@ func TestCreateEntityAndRecord(t *testing.T) {
 		{Name: "full_name", Label: "Full name", FieldType: "text", Required: true},
 		{Name: "email", Label: "Email", FieldType: "email", Required: true, Unique: true},
 		{Name: "active", Label: "Active", FieldType: "boolean"},
+		{Name: "identity_document", Label: "Identity document", FieldType: "upload"},
 	})
 	if err != nil {
 		t.Fatalf("create entity: %v", err)
@@ -32,9 +33,10 @@ func TestCreateEntityAndRecord(t *testing.T) {
 	}
 
 	recordID, err := service.CreateRecord(context.Background(), entity.ID, map[string]interface{}{
-		"full_name": "Ada Lovelace",
-		"email":     "ada@example.com",
-		"active":    true,
+		"full_name":         "Ada Lovelace",
+		"email":             "ada@example.com",
+		"active":            true,
+		"identity_document": "/tmp/identity.pdf",
 	})
 	if err != nil {
 		t.Fatalf("create record: %v", err)
@@ -52,6 +54,9 @@ func TestCreateEntityAndRecord(t *testing.T) {
 	}
 	if records[0]["full_name"] != "Ada Lovelace" {
 		t.Fatalf("unexpected full name: %v", records[0]["full_name"])
+	}
+	if records[0]["identity_document"] != "/tmp/identity.pdf" {
+		t.Fatalf("unexpected upload path: %v", records[0]["identity_document"])
 	}
 }
 

@@ -36,13 +36,16 @@ func TestWebHandlerServesTemplateFragments(t *testing.T) {
 		Name: "Customer",
 	}, []data.Field{
 		{Name: "name", Label: "Name", FieldType: "text"},
+		{Name: "identity_document", Label: "Identity document", FieldType: "upload"},
 	})
 	if err != nil {
 		t.Fatalf("create test entity: %v", err)
 	}
-	if _, err := service.CreateRecord(context.Background(), entity.ID, map[string]interface{}{
-		"name": "Ada Lovelace",
-	}); err != nil {
+	recordID, err := service.CreateRecord(context.Background(), entity.ID, map[string]interface{}{
+		"name":              "Ada Lovelace",
+		"identity_document": "/tmp/identity.pdf",
+	})
+	if err != nil {
 		t.Fatalf("create test record: %v", err)
 	}
 
@@ -59,6 +62,7 @@ func TestWebHandlerServesTemplateFragments(t *testing.T) {
 		"/fields/new",
 		"/entities/" + strconv.FormatInt(entity.ID, 10),
 		"/entities/" + strconv.FormatInt(entity.ID, 10) + "/record-form",
+		"/entities/" + strconv.FormatInt(entity.ID, 10) + "/records/" + strconv.FormatInt(recordID, 10) + "/edit",
 		"/entities/" + strconv.FormatInt(entity.ID, 10) + "/records",
 	}
 	for _, path := range paths {
@@ -75,6 +79,11 @@ func TestWebHandlerServesTemplateFragments(t *testing.T) {
 			}
 			if strings.HasSuffix(path, "/records") && !strings.Contains(recorder.Body.String(), "Ada Lovelace") {
 				t.Fatal("record table did not render the saved record")
+			}
+			if strings.HasSuffix(path, "/edit") &&
+				(!strings.Contains(recorder.Body.String(), `name="value_identity_document"`) ||
+					!strings.Contains(recorder.Body.String(), `value="/tmp/identity.pdf"`)) {
+				t.Fatal("record form did not render the saved upload path")
 			}
 		})
 	}

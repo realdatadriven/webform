@@ -91,16 +91,8 @@ func (m *Manager) Fill(profileID int64, mappings []websites.FieldMapping, record
 	ctx, cancel := context.WithTimeout(browserSession.ctx, 45*time.Second)
 	defer cancel()
 	for _, mapping := range prepared {
-		script, err := fillScript(mapping)
-		if err != nil {
-			return err
-		}
-		message, err := chromedp.Run(ctx, chromedp.Evaluate[string](script))
-		if err != nil {
+		if err := fillMapping(ctx, mapping); err != nil {
 			return fmt.Errorf("fill selector %q: %w", mapping.selector, err)
-		}
-		if message != "" {
-			return fmt.Errorf("fill selector %q: %s", mapping.selector, message)
 		}
 	}
 	return nil
@@ -151,6 +143,40 @@ func prepareMappings(mappings []websites.FieldMapping, record map[string]interfa
 		})
 	}
 	return prepared, nil
+}
+
+func fillMapping(ctx context.Context, mapping preparedMapping) error {
+	if mapping.target == "file" {
+		if strings.TrimSpace(mapping.value) == "" {
+			return nil
+		}
+		path, err := filepath.Abs(strings.TrimSpace(mapping.value))
+		if err != nil {
+			return fmt.Errorf("resolve upload path: %w", err)
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return fmt.Errorf("access upload file %q: %w", path, err)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("upload path %q is not a file", path)
+		}
+		_, err = chromedp.Run(ctx, chromedp.SetUploadFiles(mapping.selector, []string{path}))
+		return err
+	}
+
+	script, err := fillScript(mapping)
+	if err != nil {
+		return err
+	}
+	message, err := chromedp.Run(ctx, chromedp.Evaluate[string](script))
+	if err != nil {
+		return err
+	}
+	if message != "" {
+		return fmt.Errorf("%s", message)
+	}
+	return nil
 }
 
 func transform(value, operation string) (string, error) {

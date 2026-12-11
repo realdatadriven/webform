@@ -23,6 +23,7 @@ func TestCreateWebsiteFormAndFieldMapping(t *testing.T) {
 
 	entity, err := data.NewService(db).CreateEntity(ctx, data.Entity{Name: "Customer"}, []data.Field{
 		{Name: "email", Label: "Email", FieldType: "email", Required: true},
+		{Name: "identity_document", Label: "Identity document", FieldType: "upload"},
 	})
 	if err != nil {
 		t.Fatalf("create entity: %v", err)
@@ -56,11 +57,17 @@ func TestCreateWebsiteFormAndFieldMapping(t *testing.T) {
 		SelectorType:   "css",
 		TargetType:     "input",
 		Required:       true,
+	}, {
+		SourceFieldID:  entity.Fields[1].ID,
+		TargetSelector: "#identity-document",
+		SelectorType:   "css",
+		TargetType:     "file",
 	}})
 	if err != nil {
 		t.Fatalf("create website form: %v", err)
 	}
-	if len(form.Mappings) != 1 || form.Mappings[0].SourceFieldName != "email" {
+	if len(form.Mappings) != 2 || form.Mappings[0].SourceFieldName != "email" ||
+		form.Mappings[1].SourceFieldName != "identity_document" || form.Mappings[1].TargetType != "file" {
 		t.Fatalf("unexpected mappings: %#v", form.Mappings)
 	}
 	if form.Entity.ID != entity.ID {

@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -55,18 +57,33 @@ func TestPrepareMappingsRejectsMissingRequiredValue(t *testing.T) {
 	}
 }
 
-func TestFillScriptInChrome(t *testing.T) {
+func TestFillMappingRejectsMissingUploadFile(t *testing.T) {
+	err := fillMapping(context.Background(), preparedMapping{
+		selector: "#upload",
+		target:   "file",
+		value:    filepath.Join(t.TempDir(), "missing.pdf"),
+	})
+	if err == nil || !strings.Contains(err.Error(), "access upload file") {
+		t.Fatalf("expected missing upload file error, got %v", err)
+	}
+}
+
+func TestFillMappingsInChrome(t *testing.T) {
 	chromePath, err := exec.LookPath("google-chrome")
 	if err != nil {
 		t.Skip("google-chrome is not installed")
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if _, err := w.Write([]byte(`<input id="name"><select id="country"><option value="CV">Cape Verde</option></select><input id="active" type="checkbox">`)); err != nil {
+		if _, err := w.Write([]byte(`<input id="name"><select id="country"><option value="CV">Cape Verde</option></select><input id="active" type="checkbox"><input id="upload" type="file">`)); err != nil {
 			t.Errorf("write test page: %v", err)
 		}
 	}))
 	defer server.Close()
+	uploadPath := filepath.Join(t.TempDir(), "identity.pdf")
+	if err := os.WriteFile(uploadPath, []byte("test document"), 0o600); err != nil {
+		t.Fatalf("write upload test file: %v", err)
+	}
 
 	options := append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...)
 	options = append(options, chromedp.ExecPath(chromePath), chromedp.Headless)
@@ -82,36 +99,31 @@ func TestFillScriptInChrome(t *testing.T) {
 		{SourceFieldName: "name", TargetSelector: "#name", TargetType: "input"},
 		{SourceFieldName: "country", TargetSelector: "#country", TargetType: "select"},
 		{SourceFieldName: "active", TargetSelector: "#active", TargetType: "checkbox"},
+		{SourceFieldName: "upload", TargetSelector: "#upload", TargetType: "file"},
 	}, map[string]interface{}{
 		"name":    `Ada "A" Lovelace`,
 		"country": "CV",
 		"active":  int64(1),
+		"upload":  uploadPath,
 	})
 	if err != nil {
 		t.Fatalf("prepare mappings: %v", err)
 	}
 	for _, mapping := range mappings {
-		script, err := fillScript(mapping)
-		if err != nil {
-			t.Fatalf("create fill script: %v", err)
-		}
-		message, err := chromedp.Run(browserContext, chromedp.Evaluate[string](script))
-		if err != nil {
-			t.Fatalf("run fill script: %v", err)
-		}
-		if message != "" {
-			t.Fatalf("fill script returned error: %s", message)
+		if err := fillMapping(browserContext, mapping); err != nil {
+			t.Fatalf("fill mapping %q: %v", mapping.selector, err)
 		}
 	}
 	result, err := chromedp.Run(browserContext, chromedp.Evaluate[string](`JSON.stringify({
 		name: document.querySelector("#name").value,
 		country: document.querySelector("#country").value,
-		active: document.querySelector("#active").checked
+		active: document.querySelector("#active").checked,
+		upload: document.querySelector("#upload").files[0].name
 	})`))
 	if err != nil {
 		t.Fatalf("read filled values: %v", err)
 	}
-	expected := `{"name":"Ada \"A\" Lovelace","country":"CV","active":true}`
+	expected := `{"name":"Ada \"A\" Lovelace","country":"CV","active":true,"upload":"identity.pdf"}`
 	if result != expected {
 		t.Fatalf("unexpected values: got %s want %s", result, expected)
 	}

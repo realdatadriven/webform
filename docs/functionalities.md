@@ -56,6 +56,7 @@ The entity form offers these field types:
 | Integer | SQLite integer | Text input |
 | Decimal | SQLite real | Text input |
 | Lookup | SQLite text | Text input |
+| Upload | SQLite text (local file path) | File path text input |
 
 Email, phone, integer, decimal, and lookup values are stored using their
 corresponding database type, but the current interface does not yet provide
@@ -85,7 +86,10 @@ Each website can have forms configured with:
 
 - A target URL and associated data structure.
 - CSS selectors mapped to fields in that data structure.
-- Target element types: input, select, textarea, or checkbox.
+- Target element types: input, select, textarea, checkbox, or file input.
+- Upload fields can map to a file input; their saved local file path is set
+  through Chrome's file-upload support. The path must refer to a file available
+  on the computer running WebForm.
 - Required mappings, fallback values, and `trim`, `uppercase`, or `lowercase`
   text transformations.
 - Optional submit and success CSS selectors, saved for future execution

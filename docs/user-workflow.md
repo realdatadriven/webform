@@ -35,6 +35,7 @@ website form needs. For example, a `Customer` data structure might contain:
 | Phone | Phone | Optional |
 | Date of birth | Date | Optional |
 | Active customer | Boolean | Optional |
+| Identity document | Upload | Optional; enter a local file path |
 
 In the current UI, the user selects **New entity**, enters the entity name,
 adds field rows, chooses field types, and sets required or unique flags.

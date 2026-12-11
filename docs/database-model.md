@@ -102,7 +102,7 @@ physical table is created:
 
 | Metadata types | SQLite column type |
 | --- | --- |
-| `text`, `email`, `phone`, `lookup`, `relationship`, `json`, `date`, `datetime` | `TEXT` |
+| `text`, `email`, `phone`, `lookup`, `relationship`, `json`, `upload`, `date`, `datetime` | `TEXT` |
 | `boolean`, `integer` | `INTEGER` |
 | `decimal`, `number` | `REAL` |
 
@@ -110,6 +110,10 @@ The required and unique flags become `NOT NULL` and `UNIQUE` constraints on the
 generated columns. A non-empty default value is added as a SQL default.
 Metadata validation does not currently validate that entered values conform
 to their declared type.
+
+An `upload` field stores a local file path as text. The path is not copied into
+WebForm-managed storage; it must remain available on the computer running
+WebForm when the associated website form is filled.
 
 ## Generated record tables
 
