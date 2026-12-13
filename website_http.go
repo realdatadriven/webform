@@ -420,12 +420,12 @@ func (a *App) renderWebsiteFormDetail(w http.ResponseWriter, formID int64) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	mappings, mappingCount, err := a.websites.ListMappingsPage(a.ctx, formID, 1, 25)
+	mappings, mappingCount, err := a.websites.ListMappingsPage(a.ctx, formID, 1, defaultPageLimit)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	records, recordCount, err := a.data.ListRecordsPage(a.ctx, form.Entity.ID, 1, 25)
+	records, recordCount, err := a.data.ListRecordsPage(a.ctx, form.Entity.ID, 1, defaultPageLimit)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -442,12 +442,12 @@ func (a *App) renderWebsiteFormDetail(w http.ResponseWriter, formID int64) {
 		"MappingsView": map[string]interface{}{
 			"Form":     form,
 			"Mappings": mappings,
-			"Page":     data.Page{Number: 1, Limit: 25, Total: mappingCount},
+			"Page":     data.Page{Number: 1, Limit: defaultPageLimit, Total: mappingCount},
 		},
 		"RecordsView": map[string]interface{}{
 			"Form":    form,
 			"Records": options,
-			"Page":    data.Page{Number: 1, Limit: 25, Total: recordCount},
+			"Page":    data.Page{Number: 1, Limit: defaultPageLimit, Total: recordCount},
 		},
 	})
 }

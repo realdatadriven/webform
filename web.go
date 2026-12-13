@@ -13,6 +13,8 @@ type webHandler struct {
 	app *App
 }
 
+const defaultPageLimit = 10
+
 func (h *webHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	a := h.app
 	if a.data == nil || a.views == nil {
@@ -161,7 +163,7 @@ func (h *webHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func pageQuery(r *http.Request) (int, int, error) {
-	page, limit := 1, 25
+	page, limit := 1, defaultPageLimit
 	if raw := r.URL.Query().Get("page"); raw != "" {
 		value, err := strconv.Atoi(raw)
 		if err != nil || value < 1 {

@@ -89,6 +89,26 @@ func TestWebHandlerServesTemplateFragments(t *testing.T) {
 	}
 }
 
+func TestPageQueryDefaultsToTenRows(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/entities/1/records", nil)
+	page, limit, err := pageQuery(request)
+	if err != nil {
+		t.Fatalf("page query: %v", err)
+	}
+	if page != 1 || limit != 10 {
+		t.Fatalf("unexpected defaults: page=%d limit=%d", page, limit)
+	}
+
+	request = httptest.NewRequest(http.MethodGet, "/entities/1/records?page=2&limit=50", nil)
+	page, limit, err = pageQuery(request)
+	if err != nil {
+		t.Fatalf("page query with explicit values: %v", err)
+	}
+	if page != 2 || limit != 50 {
+		t.Fatalf("explicit pagination values were not preserved: page=%d limit=%d", page, limit)
+	}
+}
+
 func TestEntityEditAndDeleteRoutes(t *testing.T) {
 	db, err := database.Open(filepath.Join(t.TempDir(), "entity-crud.db"))
 	if err != nil {
