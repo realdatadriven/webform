@@ -19,7 +19,10 @@
       <tbody>
         {{range .Fields}}
         <tr>
-          <td><div class="font-medium">{{.Label}}</div><div class="text-xs opacity-70">{{.Name}}</div></td>
+          <td >
+            <span class="font-medium">{{.Label}}</span>
+            <span class="text-xs opacity-70">{{.Name}}</span>
+          </td>
           <td>{{.FieldType}}</td>
           <td>{{if .Required}}Required {{end}}{{if .Unique}}Unique{{end}}</td>
           <td class="flex gap-2">

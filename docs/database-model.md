@@ -160,3 +160,27 @@ connection until this initialization detail is corrected and verified.
 - `entity_relations` stores entity-to-entity metadata, not record-to-record
   links.
 - No migration or schema-upgrade framework is included.
+
+## Portuguese visa form seed
+
+[`scripts/seed_visto.sql`](../scripts/seed_visto.sql) seeds an entity,
+website, form, browser profile, record table, and CSS field mappings for the
+Portuguese visa-request form snapshot. Import it with the application binary
+to apply it to WebForm's default database without opening the GUI:
+
+```sh
+webform --import scripts/seed_visto.sql
+```
+
+Alternatively, run it directly against an initialized WebForm database:
+
+```sh
+sqlite3 ~/.config/webform/webform.db < scripts/seed_visto.sql
+```
+
+The seed stores field names from the form's `name` attributes and maps them
+with selectors under `#vistoForm`. Readonly controls are represented in the
+entity but are not autofill mappings; session tokens, hidden configuration
+values, and values from the provided example record are not seeded. The script
+uses the current Linux config directory for its browser profile path, which
+should be adjusted if WebForm's config directory differs.
