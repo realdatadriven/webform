@@ -27,8 +27,9 @@ type workflowSetupStep struct {
 }
 
 type workflowStepRowData struct {
-	Index int
-	Forms []websites.Form
+	Index          int
+	Forms          []websites.Form
+	SelectedFormID int64
 }
 
 func (a *App) serveWorkflowRequest(w http.ResponseWriter, r *http.Request, path string) {
@@ -44,6 +45,14 @@ func (a *App) serveWorkflowRequest(w http.ResponseWriter, r *http.Request, path 
 	}
 	if r.Method == http.MethodPost && len(parts) == 3 && parts[2] == "run" {
 		a.startWorkflowRun(w, r, workflowID)
+		return
+	}
+	if r.Method == http.MethodGet && len(parts) == 3 && parts[2] == "edit" {
+		a.renderWorkflowEditor(w, 0, workflowID)
+		return
+	}
+	if r.Method == http.MethodPost && len(parts) == 2 {
+		a.updateWorkflow(w, r, workflowID)
 		return
 	}
 	http.NotFound(w, r)
@@ -124,7 +133,18 @@ func (a *App) serveWorkflowRunRequest(w http.ResponseWriter, r *http.Request, pa
 	a.renderWorkflowRun(w, runCopy)
 }
 
-func (a *App) renderWorkflowEditor(w http.ResponseWriter, websiteID int64) {
+func (a *App) renderWorkflowEditor(w http.ResponseWriter, websiteID, workflowID int64) {
+	var workflow websites.Workflow
+	edit := workflowID > 0
+	if edit {
+		var err error
+		workflow, err = a.websites.GetWorkflow(a.ctx, workflowID)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		websiteID = workflow.WebsiteID
+	}
 	website, err := a.websites.GetWebsite(a.ctx, websiteID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
@@ -135,13 +155,27 @@ func (a *App) renderWorkflowEditor(w http.ResponseWriter, websiteID int64) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	a.execute(w, "workflow-editor.html", map[string]interface{}{
-		"Website": website,
-		"Forms":   forms,
-		"Rows": []workflowStepRowData{
+	rows := make([]workflowStepRowData, 0, len(workflow.Steps))
+	if edit {
+		for _, step := range workflow.Steps {
+			rows = append(rows, workflowStepRowData{
+				Index:          step.Position,
+				Forms:          forms,
+				SelectedFormID: step.Form.ID,
+			})
+		}
+	} else {
+		rows = []workflowStepRowData{
 			{Index: 1, Forms: forms},
 			{Index: 2, Forms: forms},
-		},
+		}
+	}
+	a.execute(w, "workflow-editor.html", map[string]interface{}{
+		"Website":  website,
+		"Workflow": workflow,
+		"Edit":     edit,
+		"Forms":    forms,
+		"Rows":     rows,
 	})
 }
 
@@ -187,16 +221,12 @@ func (a *App) createWorkflow(w http.ResponseWriter, r *http.Request, websiteID i
 		a.renderHTMXError(w, err)
 		return
 	}
-	formIDs := make([]int64, 0, len(r.Form["form_id"]))
-	for _, rawID := range r.Form["form_id"] {
-		formID, err := strconv.ParseInt(rawID, 10, 64)
-		if err != nil || formID < 1 {
-			a.renderHTMXError(w, fmt.Errorf("select a valid form for each workflow step"))
-			return
-		}
-		formIDs = append(formIDs, formID)
+	formIDs, err := parseWorkflowFormIDs(r)
+	if err != nil {
+		a.renderHTMXError(w, err)
+		return
 	}
-	_, err := a.websites.CreateWorkflow(a.ctx, websites.Workflow{
+	_, err = a.websites.CreateWorkflow(a.ctx, websites.Workflow{
 		WebsiteID:   websiteID,
 		Name:        r.FormValue("name"),
 		Description: r.FormValue("description"),
@@ -207,6 +237,41 @@ func (a *App) createWorkflow(w http.ResponseWriter, r *http.Request, websiteID i
 	}
 	w.Header().Set("HX-Trigger", "refreshWebsites")
 	a.renderWebsiteDetail(w, websiteID)
+}
+
+func (a *App) updateWorkflow(w http.ResponseWriter, r *http.Request, workflowID int64) {
+	if err := r.ParseForm(); err != nil {
+		a.renderHTMXError(w, err)
+		return
+	}
+	formIDs, err := parseWorkflowFormIDs(r)
+	if err != nil {
+		a.renderHTMXError(w, err)
+		return
+	}
+	workflow, err := a.websites.UpdateWorkflow(a.ctx, websites.Workflow{
+		ID:          workflowID,
+		Name:        r.FormValue("name"),
+		Description: r.FormValue("description"),
+	}, formIDs)
+	if err != nil {
+		a.renderHTMXError(w, err)
+		return
+	}
+	w.Header().Set("HX-Trigger", "refreshWebsites")
+	a.renderWebsiteDetail(w, workflow.WebsiteID)
+}
+
+func parseWorkflowFormIDs(r *http.Request) ([]int64, error) {
+	formIDs := make([]int64, 0, len(r.Form["form_id"]))
+	for _, rawID := range r.Form["form_id"] {
+		formID, err := strconv.ParseInt(rawID, 10, 64)
+		if err != nil || formID < 1 {
+			return nil, fmt.Errorf("select a valid form for each workflow step")
+		}
+		formIDs = append(formIDs, formID)
+	}
+	return formIDs, nil
 }
 
 func (a *App) renderWorkflowSetup(w http.ResponseWriter, workflowID int64) {

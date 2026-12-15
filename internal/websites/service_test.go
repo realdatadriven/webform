@@ -99,6 +99,20 @@ func TestCreateWebsiteFormAndFieldMapping(t *testing.T) {
 		workflow.Steps[0].Form.ID != form.ID || workflow.Steps[1].Form.ID != secondForm.ID {
 		t.Fatalf("workflow steps did not preserve form order: %#v", workflow.Steps)
 	}
+	workflow, err = service.UpdateWorkflow(ctx, Workflow{
+		ID:          workflow.ID,
+		Name:        "Updated customer registration",
+		Description: "Updated description",
+	}, []int64{secondForm.ID, form.ID})
+	if err != nil {
+		t.Fatalf("update workflow: %v", err)
+	}
+	if workflow.Name != "Updated customer registration" ||
+		workflow.Description != "Updated description" ||
+		len(workflow.Steps) != 2 || workflow.Steps[0].Position != 1 ||
+		workflow.Steps[0].Form.ID != secondForm.ID || workflow.Steps[1].Form.ID != form.ID {
+		t.Fatalf("workflow update did not persist name, description, and step order: %#v", workflow)
+	}
 	if err := service.DeleteForm(ctx, secondForm.ID); err != nil {
 		t.Fatalf("delete workflow form: %v", err)
 	}

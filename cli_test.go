@@ -47,25 +47,22 @@ func TestImportSQLFileRunsSeedAndIsIdempotent(t *testing.T) {
 	})
 
 	for range 2 {
-		if err := importSQLFile(db, filepath.Join("scripts", "seed_visto.sql")); err != nil {
+		if err := importSQLFile(db, filepath.Join("scripts", "seed_test.sql")); err != nil {
 			t.Fatalf("import seed SQL: %v", err)
 		}
 	}
 
-	var entityCount, fieldCount, formCount, mappingCount int
-	if err := db.SQL.QueryRow(`SELECT COUNT(*) FROM data_entities WHERE table_name = 'data_pedido_de_visto'`).Scan(&entityCount); err != nil {
+	var entityCount, fieldCount, recordCount int
+	if err := db.SQL.QueryRow(`SELECT COUNT(*) FROM data_entities WHERE table_name = 'data_cli_test_contacts'`).Scan(&entityCount); err != nil {
 		t.Fatalf("count seeded entities: %v", err)
 	}
-	if err := db.SQL.QueryRow(`SELECT COUNT(*) FROM data_fields f JOIN data_entities e ON e.id = f.entity_id WHERE e.table_name = 'data_pedido_de_visto'`).Scan(&fieldCount); err != nil {
+	if err := db.SQL.QueryRow(`SELECT COUNT(*) FROM data_fields f JOIN data_entities e ON e.id = f.entity_id WHERE e.table_name = 'data_cli_test_contacts'`).Scan(&fieldCount); err != nil {
 		t.Fatalf("count seeded fields: %v", err)
 	}
-	if err := db.SQL.QueryRow(`SELECT COUNT(*) FROM website_forms WHERE name = 'Pedido de Visto'`).Scan(&formCount); err != nil {
-		t.Fatalf("count seeded forms: %v", err)
+	if err := db.SQL.QueryRow(`SELECT COUNT(*) FROM data_cli_test_contacts WHERE email = 'ada@example.test'`).Scan(&recordCount); err != nil {
+		t.Fatalf("count seeded example records: %v", err)
 	}
-	if err := db.SQL.QueryRow(`SELECT COUNT(*) FROM field_mappings m JOIN website_forms f ON f.id = m.website_form_id WHERE f.name = 'Pedido de Visto'`).Scan(&mappingCount); err != nil {
-		t.Fatalf("count seeded mappings: %v", err)
-	}
-	if entityCount != 1 || fieldCount != 80 || formCount != 1 || mappingCount != 65 {
-		t.Fatalf("unexpected seed counts: entities=%d fields=%d forms=%d mappings=%d", entityCount, fieldCount, formCount, mappingCount)
+	if entityCount != 1 || fieldCount != 5 || recordCount != 1 {
+		t.Fatalf("unexpected seed counts: entities=%d fields=%d records=%d", entityCount, fieldCount, recordCount)
 	}
 }

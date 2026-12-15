@@ -50,6 +50,8 @@
             <p class="font-semibold">{{.Name}}</p>
             <p class="text-sm opacity-70">{{range $index, $step := .Steps}}{{if $index}} → {{end}}{{$step.Form.Name}}{{end}}</p>
           </div>
+          <button class="btn btn-sm btn-outline" hx-get="/websites/{{.WebsiteID}}/workflows/{{.ID}}/edit"
+            hx-target="#workflow-editor" hx-swap="innerHTML">Edit</button>
           <button class="btn btn-sm btn-outline" hx-get="/workflows/{{.ID}}/run"
             hx-target="#workflow-run-panel" hx-swap="innerHTML">Start</button>
         </div>

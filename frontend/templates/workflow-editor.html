@@ -1,15 +1,16 @@
 <div class="card bg-base-100 shadow">
   <div class="card-body">
-    <h3 class="card-title">New flow for {{.Website.Name}}</h3>
+    <h3 class="card-title">{{if .Edit}}Edit flow{{else}}New flow{{end}} for {{.Website.Name}}</h3>
     {{if .Forms}}
-    <form hx-post="/websites/{{.Website.ID}}/workflows" hx-target="#workspace" hx-swap="innerHTML">
+    <form hx-post="{{if .Edit}}/websites/{{.Website.ID}}/workflows/{{.Workflow.ID}}{{else}}/websites/{{.Website.ID}}/workflows{{end}}"
+      hx-target="#workspace" hx-swap="innerHTML">
       <label class="form-control mb-3">
         <span class="label-text mb-1">Flow name</span>
-        <input name="name" class="input input-bordered" required />
+        <input name="name" class="input input-bordered" value="{{if .Edit}}{{.Workflow.Name}}{{end}}" required />
       </label>
       <label class="form-control mb-3">
         <span class="label-text mb-1">Description</span>
-        <input name="description" class="input input-bordered" />
+        <input name="description" class="input input-bordered" value="{{if .Edit}}{{.Workflow.Description}}{{end}}" />
       </label>
       <div class="divider">Ordered form steps</div>
       <div id="workflow-steps" class="space-y-2">
@@ -22,7 +23,7 @@
           hx-get="/workflow-step-row?website_id={{.Website.ID}}"
           hx-vals='js:{index: document.querySelectorAll("#workflow-steps .workflow-step").length + 1}'
           hx-target="#workflow-steps" hx-swap="beforeend">Add step</button>
-        <button type="submit" class="btn btn-primary btn-sm">Save flow</button>
+        <button type="submit" class="btn btn-primary btn-sm">{{if .Edit}}Save changes{{else}}Save flow{{end}}</button>
       </div>
     </form>
     {{else}}

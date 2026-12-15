@@ -340,31 +340,13 @@ func (s *Service) CreateWorkflow(ctx context.Context, workflow Workflow, formIDs
 	if workflow.WebsiteID < 1 || workflow.Name == "" {
 		return Workflow{}, fmt.Errorf("website and workflow name are required")
 	}
-	if len(formIDs) < 2 {
-		return Workflow{}, fmt.Errorf("a workflow needs at least two form steps")
-	}
 	tx, err := s.db.SQL.BeginTx(ctx, nil)
 	if err != nil {
 		return Workflow{}, fmt.Errorf("begin create workflow: %w", err)
 	}
 	defer tx.Rollback()
-	var exists int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM websites WHERE id = ? AND active = 1`, workflow.WebsiteID).Scan(&exists); err != nil {
-		return Workflow{}, fmt.Errorf("check workflow website: %w", err)
-	}
-	if exists == 0 {
-		return Workflow{}, fmt.Errorf("website not found")
-	}
-	for _, formID := range formIDs {
-		if err := tx.QueryRowContext(ctx, `
-			SELECT COUNT(*) FROM website_forms
-			WHERE id = ? AND website_id = ? AND active = 1 AND target_url != '' AND submit_selector != ''`,
-			formID, workflow.WebsiteID).Scan(&exists); err != nil {
-			return Workflow{}, fmt.Errorf("check workflow form: %w", err)
-		}
-		if exists == 0 {
-			return Workflow{}, fmt.Errorf("each workflow step needs an active form for this website with a target URL and submit selector")
-		}
+	if err := validateWorkflowForms(ctx, tx, workflow.WebsiteID, formIDs); err != nil {
+		return Workflow{}, err
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO workflows(website_id, name, description) VALUES (?, ?, ?)`,
 		workflow.WebsiteID, workflow.Name, workflow.Description)
@@ -386,6 +368,74 @@ func (s *Service) CreateWorkflow(ctx context.Context, workflow Workflow, formIDs
 		return Workflow{}, fmt.Errorf("commit workflow: %w", err)
 	}
 	return s.GetWorkflow(ctx, workflow.ID)
+}
+
+func (s *Service) UpdateWorkflow(ctx context.Context, workflow Workflow, formIDs []int64) (Workflow, error) {
+	workflow.Name = strings.TrimSpace(workflow.Name)
+	workflow.Description = strings.TrimSpace(workflow.Description)
+	if workflow.ID < 1 || workflow.Name == "" {
+		return Workflow{}, fmt.Errorf("workflow id and name are required")
+	}
+
+	tx, err := s.db.SQL.BeginTx(ctx, nil)
+	if err != nil {
+		return Workflow{}, fmt.Errorf("begin update workflow: %w", err)
+	}
+	defer tx.Rollback()
+
+	if err := tx.QueryRowContext(ctx, `SELECT website_id FROM workflows WHERE id = ?`, workflow.ID).
+		Scan(&workflow.WebsiteID); err != nil {
+		return Workflow{}, fmt.Errorf("get workflow for update: %w", err)
+	}
+	if err := validateWorkflowForms(ctx, tx, workflow.WebsiteID, formIDs); err != nil {
+		return Workflow{}, err
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE workflows SET name = ?, description = ? WHERE id = ?`,
+		workflow.Name, workflow.Description, workflow.ID); err != nil {
+		return Workflow{}, fmt.Errorf("update workflow: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM workflow_steps WHERE workflow_id = ?`, workflow.ID); err != nil {
+		return Workflow{}, fmt.Errorf("replace workflow steps: %w", err)
+	}
+	for index, formID := range formIDs {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO workflow_steps(workflow_id, position, form_id, action_type)
+			VALUES (?, ?, ?, 'form')`, workflow.ID, index+1, formID); err != nil {
+			return Workflow{}, fmt.Errorf("update workflow step: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return Workflow{}, fmt.Errorf("commit workflow update: %w", err)
+	}
+	return s.GetWorkflow(ctx, workflow.ID)
+}
+
+func validateWorkflowForms(ctx context.Context, tx *sql.Tx, websiteID int64, formIDs []int64) error {
+	if len(formIDs) < 2 {
+		return fmt.Errorf("a workflow needs at least two form steps")
+	}
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM websites WHERE id = ? AND active = 1`, websiteID).
+		Scan(&exists); err != nil {
+		return fmt.Errorf("check workflow website: %w", err)
+	}
+	if exists == 0 {
+		return fmt.Errorf("website not found")
+	}
+	for _, formID := range formIDs {
+		if err := tx.QueryRowContext(ctx, `
+			SELECT COUNT(*) FROM website_forms
+			WHERE id = ? AND website_id = ? AND active = 1 AND target_url != '' AND submit_selector != ''`,
+			formID, websiteID).Scan(&exists); err != nil {
+			return fmt.Errorf("check workflow form: %w", err)
+		}
+		if exists == 0 {
+			return fmt.Errorf("each workflow step needs an active form for this website with a target URL and submit selector")
+		}
+	}
+	return nil
 }
 
 func (s *Service) listWorkflowSteps(ctx context.Context, workflowID int64) ([]WorkflowStep, error) {

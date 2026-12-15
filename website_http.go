@@ -52,7 +52,21 @@ func (a *App) serveWebsiteRequest(w http.ResponseWriter, r *http.Request, path s
 			return
 		}
 		if len(parts) == 4 && parts[2] == "workflows" && parts[3] == "new" {
-			a.renderWorkflowEditor(w, websiteID)
+			a.renderWorkflowEditor(w, websiteID, 0)
+			return
+		}
+		if len(parts) == 5 && parts[2] == "workflows" && parts[4] == "edit" {
+			workflowID, err := parseRouteID(parts, 3)
+			if err != nil {
+				http.Error(w, "invalid workflow id", http.StatusBadRequest)
+				return
+			}
+			workflow, err := a.websites.GetWorkflow(a.ctx, workflowID)
+			if err != nil || workflow.WebsiteID != websiteID {
+				http.NotFound(w, r)
+				return
+			}
+			a.renderWorkflowEditor(w, websiteID, workflowID)
 			return
 		}
 		if len(parts) == 4 && parts[2] == "workflows" && parts[3] == "step" {
@@ -81,6 +95,20 @@ func (a *App) serveWebsiteRequest(w http.ResponseWriter, r *http.Request, path s
 		}
 		if len(parts) == 3 && parts[2] == "workflows" {
 			a.createWorkflow(w, r, websiteID)
+			return
+		}
+		if len(parts) == 4 && parts[2] == "workflows" {
+			workflowID, err := parseRouteID(parts, 3)
+			if err != nil {
+				http.Error(w, "invalid workflow id", http.StatusBadRequest)
+				return
+			}
+			workflow, err := a.websites.GetWorkflow(a.ctx, workflowID)
+			if err != nil || workflow.WebsiteID != websiteID {
+				http.NotFound(w, r)
+				return
+			}
+			a.updateWorkflow(w, r, workflowID)
 			return
 		}
 		if len(parts) == 3 && parts[2] == "delete" {

@@ -158,14 +158,56 @@ func TestWebsiteConfigurationAndRecordSelectionRoutes(t *testing.T) {
 	if workflowResponse.Code != http.StatusOK || !strings.Contains(workflowResponse.Body.String(), "Registration flow") {
 		t.Fatalf("create workflow response: status=%d body=%s", workflowResponse.Code, workflowResponse.Body.String())
 	}
+	workflows, err := app.websites.ListWorkflows(ctx, websiteID)
+	if err != nil || len(workflows) != 1 {
+		t.Fatalf("list workflows for edit test: workflows=%d err=%v", len(workflows), err)
+	}
+	workflowID := workflows[0].ID
+	workflowEditResponse := httptest.NewRecorder()
+	handler.ServeHTTP(workflowEditResponse, httptest.NewRequest(http.MethodGet,
+		"/websites/"+strconv.FormatInt(websiteID, 10)+"/workflows/"+strconv.FormatInt(workflowID, 10)+"/edit", nil))
+	if workflowEditResponse.Code != http.StatusOK ||
+		!strings.Contains(workflowEditResponse.Body.String(), "Edit flow") ||
+		!strings.Contains(workflowEditResponse.Body.String(), `value="Registration flow"`) ||
+		!strings.Contains(workflowEditResponse.Body.String(), `value="1" selected`) ||
+		strings.Contains(workflowEditResponse.Body.String(), "Create data structure") {
+		t.Fatalf("workflow edit response: status=%d body=%s", workflowEditResponse.Code, workflowEditResponse.Body.String())
+	}
+	workflowUpdateValues := url.Values{
+		"name":        {"Updated registration flow"},
+		"description": {"Updated workflow description"},
+		"form_id":     {"2", "1"},
+	}
+	workflowUpdateRequest := httptest.NewRequest(http.MethodPost,
+		"/websites/"+strconv.FormatInt(websiteID, 10)+"/workflows/"+strconv.FormatInt(workflowID, 10),
+		strings.NewReader(workflowUpdateValues.Encode()))
+	workflowUpdateRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	workflowUpdateResponse := httptest.NewRecorder()
+	handler.ServeHTTP(workflowUpdateResponse, workflowUpdateRequest)
+	if workflowUpdateResponse.Code != http.StatusOK ||
+		!strings.Contains(workflowUpdateResponse.Body.String(), "Updated registration flow") ||
+		!strings.Contains(workflowUpdateResponse.Body.String(), "/websites/"+strconv.FormatInt(websiteID, 10)+"/workflows/"+strconv.FormatInt(workflowID, 10)+"/edit") {
+		t.Fatalf("workflow update response: status=%d body=%s", workflowUpdateResponse.Code, workflowUpdateResponse.Body.String())
+	}
+	updatedWorkflow, err := app.websites.GetWorkflow(ctx, workflowID)
+	if err != nil {
+		t.Fatalf("get updated workflow: %v", err)
+	}
+	if len(updatedWorkflow.Steps) != 2 ||
+		updatedWorkflow.Steps[0].Form.ID != 2 ||
+		updatedWorkflow.Steps[1].Form.ID != 1 {
+		t.Fatalf("workflow update did not persist step order: %#v", updatedWorkflow.Steps)
+	}
 	workflowSetupResponse := httptest.NewRecorder()
-	handler.ServeHTTP(workflowSetupResponse, httptest.NewRequest(http.MethodGet, "/workflows/1/run", nil))
+	handler.ServeHTTP(workflowSetupResponse, httptest.NewRequest(http.MethodGet,
+		"/workflows/"+strconv.FormatInt(workflowID, 10)+"/run", nil))
 	if workflowSetupResponse.Code != http.StatusOK ||
 		strings.Count(workflowSetupResponse.Body.String(), "Choose record for this step") != 2 {
 		t.Fatalf("workflow setup response: status=%d body=%s", workflowSetupResponse.Code, workflowSetupResponse.Body.String())
 	}
 	missingRecords := httptest.NewRecorder()
-	missingRecordsRequest := httptest.NewRequest(http.MethodPost, "/workflows/1/run", strings.NewReader(url.Values{}.Encode()))
+	missingRecordsRequest := httptest.NewRequest(http.MethodPost,
+		"/workflows/"+strconv.FormatInt(workflowID, 10)+"/run", strings.NewReader(url.Values{}.Encode()))
 	missingRecordsRequest.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	handler.ServeHTTP(missingRecords, missingRecordsRequest)
 	if missingRecords.Code != http.StatusUnprocessableEntity ||

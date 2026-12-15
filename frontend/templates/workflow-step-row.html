@@ -4,7 +4,7 @@
     <select name="form_id" class="select select-bordered" required>
       <option value="">Choose configured form</option>
       {{range .Forms}}
-      <option value="{{.ID}}">{{.Name}} · {{.Entity.Name}}</option>
+    <option value="{{.ID}}" {{if eq .ID $.SelectedFormID}}selected{{end}}>{{.Name}} · {{.Entity.Name}}</option>
       {{end}}
     </select>
   </label>
