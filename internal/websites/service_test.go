@@ -47,10 +47,11 @@ func TestCreateWebsiteFormAndFieldMapping(t *testing.T) {
 	}
 
 	form, err := service.CreateForm(ctx, Form{
-		WebsiteID: website.ID,
-		Name:      "Register customer",
-		TargetURL: "https://example.test/register",
-		Entity:    entity,
+		WebsiteID:      website.ID,
+		Name:           "Register customer",
+		TargetURL:      "https://example.test/register",
+		SubmitSelector: "#submit",
+		Entity:         entity,
 	}, []FieldMapping{{
 		SourceFieldID:  entity.Fields[0].ID,
 		TargetSelector: "#email",
@@ -72,6 +73,37 @@ func TestCreateWebsiteFormAndFieldMapping(t *testing.T) {
 	}
 	if form.Entity.ID != entity.ID {
 		t.Fatalf("unexpected form entity: %d", form.Entity.ID)
+	}
+	secondForm, err := service.CreateForm(ctx, Form{
+		WebsiteID:      website.ID,
+		Name:           "Confirm customer",
+		TargetURL:      "https://example.test/confirm",
+		SubmitSelector: "#continue",
+		Entity:         entity,
+	}, []FieldMapping{{
+		SourceFieldID:  entity.Fields[0].ID,
+		TargetSelector: "#email",
+		TargetType:     "input",
+	}})
+	if err != nil {
+		t.Fatalf("create second website form: %v", err)
+	}
+	workflow, err := service.CreateWorkflow(ctx, Workflow{
+		WebsiteID: website.ID,
+		Name:      "Customer registration",
+	}, []int64{form.ID, secondForm.ID})
+	if err != nil {
+		t.Fatalf("create workflow: %v", err)
+	}
+	if len(workflow.Steps) != 2 || workflow.Steps[0].Position != 1 ||
+		workflow.Steps[0].Form.ID != form.ID || workflow.Steps[1].Form.ID != secondForm.ID {
+		t.Fatalf("workflow steps did not preserve form order: %#v", workflow.Steps)
+	}
+	if err := service.DeleteForm(ctx, secondForm.ID); err != nil {
+		t.Fatalf("delete workflow form: %v", err)
+	}
+	if _, err := service.GetWorkflow(ctx, workflow.ID); err == nil {
+		t.Fatal("expected workflow with a deleted form step to be removed")
 	}
 }
 

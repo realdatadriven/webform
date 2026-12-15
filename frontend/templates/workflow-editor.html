@@ -1,0 +1,32 @@
+<div class="card bg-base-100 shadow">
+  <div class="card-body">
+    <h3 class="card-title">New flow for {{.Website.Name}}</h3>
+    {{if .Forms}}
+    <form hx-post="/websites/{{.Website.ID}}/workflows" hx-target="#workspace" hx-swap="innerHTML">
+      <label class="form-control mb-3">
+        <span class="label-text mb-1">Flow name</span>
+        <input name="name" class="input input-bordered" required />
+      </label>
+      <label class="form-control mb-3">
+        <span class="label-text mb-1">Description</span>
+        <input name="description" class="input input-bordered" />
+      </label>
+      <div class="divider">Ordered form steps</div>
+      <div id="workflow-steps" class="space-y-2">
+        {{range .Rows}}
+        {{template "workflow-step-row.html" .}}
+        {{end}}
+      </div>
+      <div class="flex flex-wrap gap-2 mt-3">
+        <button type="button" class="btn btn-outline btn-sm"
+          hx-get="/workflow-step-row?website_id={{.Website.ID}}"
+          hx-vals='js:{index: document.querySelectorAll("#workflow-steps .workflow-step").length + 1}'
+          hx-target="#workflow-steps" hx-swap="beforeend">Add step</button>
+        <button type="submit" class="btn btn-primary btn-sm">Save flow</button>
+      </div>
+    </form>
+    {{else}}
+    <p>Configure at least one form with a target URL and submit selector before creating a flow.</p>
+    {{end}}
+  </div>
+</div>

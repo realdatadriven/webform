@@ -25,6 +25,9 @@ func (h *webHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := strings.Trim(r.URL.Path, "/")
 	if strings.HasPrefix(path, "websites") ||
 		strings.HasPrefix(path, "website-forms/") ||
+		strings.HasPrefix(path, "workflows/") ||
+		strings.HasPrefix(path, "workflow-runs/") ||
+		path == "workflow-step-row" ||
 		path == "mapping-fields" {
 		a.serveWebsiteRequest(w, r, path)
 		return

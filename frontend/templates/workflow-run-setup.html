@@ -1,0 +1,22 @@
+<div class="card bg-base-100 shadow">
+  <div class="card-body">
+    <h3 class="card-title">Start flow: {{.Workflow.Name}}</h3>
+    <form hx-post="/workflows/{{.Workflow.ID}}/run" hx-target="#workflow-run-panel" hx-swap="innerHTML">
+      <div class="space-y-4">
+        {{range .Steps}}
+        <label class="form-control">
+          <span class="label-text mb-1">Step {{.Step.Position}} · {{.Step.Form.Name}} · {{.Step.Form.Entity.Name}}</span>
+          <select name="record_id" class="select select-bordered" required>
+            <option value="">Choose record for this step</option>
+            {{range .Records}}
+            <option value="{{.ID}}">{{.Label}}</option>
+            {{end}}
+          </select>
+        </label>
+        {{end}}
+      </div>
+      <p class="text-sm opacity-70 mt-3">Each step uses its own selected record. You will review each filled page and confirm before it is submitted.</p>
+      <button type="submit" class="btn btn-primary btn-sm mt-3">Open first step</button>
+    </form>
+  </div>
+</div>

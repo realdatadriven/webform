@@ -2,6 +2,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 )
 
@@ -44,6 +45,7 @@ func (db *DB) Initialize(ctx context.Context) error {
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			workflow_id INTEGER NOT NULL,
 			position INTEGER NOT NULL,
+			form_id INTEGER REFERENCES website_forms(id),
 			action_type TEXT NOT NULL,
 			selector TEXT,
 			value TEXT,
@@ -156,6 +158,9 @@ func (db *DB) Initialize(ctx context.Context) error {
 			return fmt.Errorf("initialize schema: %w", err)
 		}
 	}
+	if err := ensureWorkflowFormColumn(ctx, tx); err != nil {
+		return err
+	}
 
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO app_settings(key, value) VALUES ('initialized', 'true')
@@ -165,4 +170,30 @@ func (db *DB) Initialize(ctx context.Context) error {
 	}
 
 	return tx.Commit()
+}
+
+func ensureWorkflowFormColumn(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `PRAGMA table_info(workflow_steps)`)
+	if err != nil {
+		return fmt.Errorf("inspect workflow steps schema: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, notNull, primaryKey int
+		var name, columnType string
+		var defaultValue sql.NullString
+		if err := rows.Scan(&cid, &name, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
+			return fmt.Errorf("read workflow steps schema: %w", err)
+		}
+		if name == "form_id" {
+			return nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterate workflow steps schema: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `ALTER TABLE workflow_steps ADD COLUMN form_id INTEGER REFERENCES website_forms(id)`); err != nil {
+		return fmt.Errorf("add workflow form reference: %w", err)
+	}
+	return nil
 }

@@ -30,7 +30,7 @@
             hx-target="#website-form-editor" hx-swap="innerHTML">Edit</button>
           <button class="btn btn-xs btn-error" hx-post="/website-forms/{{.ID}}/delete"
             hx-target="#workspace" hx-swap="innerHTML"
-            hx-confirm="Delete this configured form and its mappings?">Delete</button>
+            hx-confirm="Delete this configured form, its mappings, and any saved flows that use it?">Delete</button>
         </div>
         {{end}}
       </div>
@@ -41,8 +41,30 @@
         hx-get="/websites/{{.Website.ID}}/forms/new"
         hx-target="#website-form-editor"
         hx-swap="innerHTML">Configure a form</button>
+      <div class="divider">Saved flows</div>
+      {{if .Workflows}}
+      <div class="space-y-2">
+        {{range .Workflows}}
+        <div class="flex items-center gap-2">
+          <div class="flex-1">
+            <p class="font-semibold">{{.Name}}</p>
+            <p class="text-sm opacity-70">{{range $index, $step := .Steps}}{{if $index}} → {{end}}{{$step.Form.Name}}{{end}}</p>
+          </div>
+          <button class="btn btn-sm btn-outline" hx-get="/workflows/{{.ID}}/run"
+            hx-target="#workflow-run-panel" hx-swap="innerHTML">Start</button>
+        </div>
+        {{end}}
+      </div>
+      {{else}}
+      <p class="text-sm opacity-70">No saved flows yet.</p>
+      {{end}}
+      <button class="btn btn-secondary btn-sm w-fit"
+        hx-get="/websites/{{.Website.ID}}/workflows/new"
+        hx-target="#workflow-editor" hx-swap="innerHTML">Create flow</button>
     </div>
   </div>
   <div id="website-form-editor"></div>
+  <div id="workflow-editor"></div>
   <div id="website-form-detail"></div>
+  <div id="workflow-run-panel"></div>
 </div>

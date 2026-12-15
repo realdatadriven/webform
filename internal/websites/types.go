@@ -41,3 +41,17 @@ type FieldMapping struct {
 	Transformation   string
 	DefaultValue     string
 }
+
+type Workflow struct {
+	ID          int64
+	WebsiteID   int64
+	Name        string
+	Description string
+	Steps       []WorkflowStep
+}
+
+type WorkflowStep struct {
+	ID       int64
+	Position int
+	Form     Form
+}

@@ -20,13 +20,12 @@ WebForm has a working Wails desktop application that starts fullscreen, local
 SQLite data management with editable entities, fields, and records, editable
 website/form/mapping configuration, paginated tables, CSS field mappings, and
 visible Chrome autofill from a selected local record. Users authenticate,
-navigate to the target form, review the filled values, and submit on the
-website themselves.
+navigate through saved ordered form flows, review each filled step, and confirm
+each configured submit from WebForm.
 
-The initial plan's full end-to-end automation MVP is **not complete**. In
-particular, configurable navigation workflows, application-managed
-confirmation/submission, result verification, and execution history are not
-implemented.
+The initial plan's full end-to-end automation MVP is **not complete**.
+Arbitrary navigation actions, durable run progress, result verification, and
+execution history are not implemented.
 
 ## Status by functional area
 
@@ -34,11 +33,11 @@ implemented.
 | --- | --- | --- |
 | Desktop foundation | `[x] Done` | Fullscreen Wails v2 application, Go backend, HTML/HTMX/DaisyUI UI, and SQLite startup initialization. |
 | Dynamic data management | `[~] Partial` | Metadata-defined entities and physical tables; entity/field/record create, edit, and delete interfaces. Record and field tables have configurable row limits and pagination. Relationship configuration/use and full type validation remain absent. |
-| Website configuration | `[~] Partial` | Websites, persistent browser profiles, forms, and field mappings can be created, edited, and removed. Mapping lists are paginated; workflow setup is absent. |
-| Browser integration | `[~] Partial` | Visible Chrome opens with an app-owned profile and fills mapped controls. Navigation beyond the initial URL is manual. |
+| Website configuration | `[~] Partial` | Websites, persistent browser profiles, forms, field mappings, and ordered form-based flows can be configured. Mapping lists are paginated; saved flows cannot yet be edited or deleted. |
+| Browser integration | `[~] Partial` | Visible Chrome opens with an app-owned profile, fills mapped controls, and advances through configured forms after confirmed submits. Arbitrary navigation before/between forms remains manual. |
 | Mapping and preparation | `[~] Partial` | Direct source fields, required mappings, defaults, and trim/uppercase/lowercase transformations. Advanced mapping rules and selector inspection are absent. |
-| Execution management | `[~] Partial` | A selected record can be loaded and filled for user review. No execution coordinator, app-level submission confirmation, or resumable run exists. |
-| Submission tracking | `[ ] Pending` | The application does not submit forms, verify outcomes, or save run history. |
+| Execution management | `[~] Partial` | Each flow run selects a record per form step and holds progress in memory. Runs are not durable or resumable after app shutdown. |
+| Submission tracking | `[~] Partial` | WebForm clicks each configured submit selector only after user confirmation. It does not verify final outcomes or save execution history. |
 | Usability and extensibility | `[~] Partial` | Basic UI and error reporting are available. Diagnostics, batch execution, configuration import/export, and visual element picking are absent. |
 
 ## Roadmap phases
@@ -78,9 +77,11 @@ implemented.
   values, and missing required mapping values.
 - [~] The user signs in and completes human verification manually. Navigation
   after opening the initial URL is also manual.
+- [x] Run an ordered sequence of configured forms, waiting for the next form's
+  first mapped element after a confirmed submit.
 - [ ] Run configurable navigation actions such as navigate, click, wait,
   validate, and pause for user interaction.
-- [ ] Reuse workflows across forms and persist workflow execution progress.
+- [ ] Persist workflow execution progress and resume interrupted runs.
 - [ ] Capture screenshots and provide a selector/element inspection tool.
 
 ### Phase 4 - Website configuration: partial
@@ -94,7 +95,7 @@ implemented.
 - [x] Edit and delete website and form configurations from the UI.
 - [x] Edit and remove form field mappings; mapping lists have selectable row
   limits and pagination.
-- [ ] Configure workflows and associate them with forms.
+- [x] Configure saved form flows with ordered form steps.
 - [ ] Configure/test selectors against the currently open page.
 - [ ] Add static/conditional/concatenated mappings, date formatting,
   dropdown-value translations, and configurable validation rules.
@@ -105,13 +106,12 @@ implemented.
 - [x] Select a configured form and local record.
 - [x] Retrieve the selected record, resolve mappings, apply supported defaults
   and transformations, and fill the current page.
-- [x] Leave the browser visible for user review; the user submits manually.
-- [ ] Coordinate the full website, workflow, form, and mapping process through
-  a persisted execution.
-- [ ] Add an application-level confirmation checkpoint and submission action.
+- [x] Select a record per flow step and hold flow progress in memory.
+- [x] Leave the browser visible for user review and click a configured submit
+  selector only after per-step confirmation.
+- [ ] Persist execution status, selected records, timestamps, and step errors.
 - [ ] Verify configured success conditions and submission references.
-- [ ] Persist execution status, timestamps, workflow steps, and errors.
-- [ ] Resume after human interaction and safely handle uncertain submissions.
+- [ ] Resume after app shutdown and safely handle uncertain submissions.
 - [ ] Support batch execution with individual confirmations.
 
 ### Phase 6 - Usability and extensibility: partial

@@ -1,0 +1,12 @@
+<div class="workflow-step flex items-end gap-2" data-step="{{.Index}}">
+  <label class="form-control flex-1">
+    <span class="label-text mb-1">Step {{.Index}}</span>
+    <select name="form_id" class="select select-bordered" required>
+      <option value="">Choose configured form</option>
+      {{range .Forms}}
+      <option value="{{.ID}}">{{.Name}} · {{.Entity.Name}}</option>
+      {{end}}
+    </select>
+  </label>
+  <button type="button" class="btn btn-ghost btn-sm" onclick="this.closest('.workflow-step').remove()">Remove</button>
+</div>

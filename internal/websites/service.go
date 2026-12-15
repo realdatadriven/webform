@@ -201,6 +201,9 @@ func (s *Service) DeleteWebsite(ctx context.Context, websiteID int64) error {
 		return fmt.Errorf("begin delete website: %w", err)
 	}
 	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM workflows WHERE website_id = ?`, websiteID); err != nil {
+		return fmt.Errorf("delete website workflows: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM field_mappings
 		WHERE website_form_id IN (SELECT id FROM website_forms WHERE website_id = ?)`,
@@ -284,6 +287,140 @@ func (s *Service) GetForm(ctx context.Context, formID int64) (Form, error) {
 		return Form{}, err
 	}
 	return form, nil
+}
+
+func (s *Service) ListWorkflows(ctx context.Context, websiteID int64) ([]Workflow, error) {
+	rows, err := s.db.SQL.QueryContext(ctx, `
+		SELECT id, website_id, name, COALESCE(description, '')
+		FROM workflows WHERE website_id = ? ORDER BY name`, websiteID)
+	if err != nil {
+		return nil, fmt.Errorf("list workflows: %w", err)
+	}
+	defer rows.Close()
+	workflows := make([]Workflow, 0)
+	for rows.Next() {
+		var workflow Workflow
+		if err := rows.Scan(&workflow.ID, &workflow.WebsiteID, &workflow.Name, &workflow.Description); err != nil {
+			return nil, fmt.Errorf("scan workflow: %w", err)
+		}
+		workflows = append(workflows, workflow)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate workflows: %w", err)
+	}
+	for index := range workflows {
+		steps, err := s.listWorkflowSteps(ctx, workflows[index].ID)
+		if err != nil {
+			return nil, err
+		}
+		workflows[index].Steps = steps
+	}
+	return workflows, nil
+}
+
+func (s *Service) GetWorkflow(ctx context.Context, workflowID int64) (Workflow, error) {
+	var workflow Workflow
+	err := s.db.SQL.QueryRowContext(ctx, `
+		SELECT id, website_id, name, COALESCE(description, '')
+		FROM workflows WHERE id = ?`, workflowID).Scan(
+		&workflow.ID, &workflow.WebsiteID, &workflow.Name, &workflow.Description)
+	if err != nil {
+		return Workflow{}, fmt.Errorf("get workflow: %w", err)
+	}
+	workflow.Steps, err = s.listWorkflowSteps(ctx, workflowID)
+	if err != nil {
+		return Workflow{}, err
+	}
+	return workflow, nil
+}
+
+func (s *Service) CreateWorkflow(ctx context.Context, workflow Workflow, formIDs []int64) (Workflow, error) {
+	workflow.Name = strings.TrimSpace(workflow.Name)
+	workflow.Description = strings.TrimSpace(workflow.Description)
+	if workflow.WebsiteID < 1 || workflow.Name == "" {
+		return Workflow{}, fmt.Errorf("website and workflow name are required")
+	}
+	if len(formIDs) < 2 {
+		return Workflow{}, fmt.Errorf("a workflow needs at least two form steps")
+	}
+	tx, err := s.db.SQL.BeginTx(ctx, nil)
+	if err != nil {
+		return Workflow{}, fmt.Errorf("begin create workflow: %w", err)
+	}
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM websites WHERE id = ? AND active = 1`, workflow.WebsiteID).Scan(&exists); err != nil {
+		return Workflow{}, fmt.Errorf("check workflow website: %w", err)
+	}
+	if exists == 0 {
+		return Workflow{}, fmt.Errorf("website not found")
+	}
+	for _, formID := range formIDs {
+		if err := tx.QueryRowContext(ctx, `
+			SELECT COUNT(*) FROM website_forms
+			WHERE id = ? AND website_id = ? AND active = 1 AND target_url != '' AND submit_selector != ''`,
+			formID, workflow.WebsiteID).Scan(&exists); err != nil {
+			return Workflow{}, fmt.Errorf("check workflow form: %w", err)
+		}
+		if exists == 0 {
+			return Workflow{}, fmt.Errorf("each workflow step needs an active form for this website with a target URL and submit selector")
+		}
+	}
+	result, err := tx.ExecContext(ctx, `INSERT INTO workflows(website_id, name, description) VALUES (?, ?, ?)`,
+		workflow.WebsiteID, workflow.Name, workflow.Description)
+	if err != nil {
+		return Workflow{}, fmt.Errorf("create workflow: %w", err)
+	}
+	workflow.ID, err = result.LastInsertId()
+	if err != nil {
+		return Workflow{}, fmt.Errorf("get workflow id: %w", err)
+	}
+	for index, formID := range formIDs {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO workflow_steps(workflow_id, position, form_id, action_type)
+			VALUES (?, ?, ?, 'form')`, workflow.ID, index+1, formID); err != nil {
+			return Workflow{}, fmt.Errorf("create workflow step: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return Workflow{}, fmt.Errorf("commit workflow: %w", err)
+	}
+	return s.GetWorkflow(ctx, workflow.ID)
+}
+
+func (s *Service) listWorkflowSteps(ctx context.Context, workflowID int64) ([]WorkflowStep, error) {
+	rows, err := s.db.SQL.QueryContext(ctx, `
+		SELECT id, position, form_id FROM workflow_steps
+		WHERE workflow_id = ? AND action_type = 'form' AND form_id IS NOT NULL
+		ORDER BY position, id`, workflowID)
+	if err != nil {
+		return nil, fmt.Errorf("list workflow steps: %w", err)
+	}
+	defer rows.Close()
+	steps := make([]WorkflowStep, 0)
+	formIDs := make([]int64, 0)
+	for rows.Next() {
+		var step WorkflowStep
+		var formID int64
+		if err := rows.Scan(&step.ID, &step.Position, &formID); err != nil {
+			return nil, fmt.Errorf("scan workflow step: %w", err)
+		}
+		steps = append(steps, step)
+		formIDs = append(formIDs, formID)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate workflow steps: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close workflow step rows: %w", err)
+	}
+	for index, formID := range formIDs {
+		steps[index].Form, err = s.GetForm(ctx, formID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return steps, nil
 }
 
 func (s *Service) CreateForm(ctx context.Context, form Form, mappings []FieldMapping) (Form, error) {
@@ -451,6 +588,11 @@ func (s *Service) DeleteForm(ctx context.Context, formID int64) error {
 		return fmt.Errorf("begin delete website form: %w", err)
 	}
 	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM workflows
+		WHERE id IN (SELECT workflow_id FROM workflow_steps WHERE form_id = ?)`, formID); err != nil {
+		return fmt.Errorf("delete workflows using website form: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM field_mappings WHERE website_form_id = ?`, formID); err != nil {
 		return fmt.Errorf("delete website form mappings: %w", err)
 	}

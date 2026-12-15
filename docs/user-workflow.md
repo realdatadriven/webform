@@ -5,9 +5,10 @@ their information, configuring an external website, and preparing a website
 form submission.
 
 > **Implementation status:** Local data management, website/form configuration,
-> CSS field mappings, and filling a visible Chrome page from a selected local
-> record are implemented. WebForm does not submit the external form. Reusable
-> workflows, automatic submission, and execution history remain planned.
+> CSS field mappings, saved ordered flows of configured forms, per-step record
+> selection, and user-confirmed step submission in visible Chrome are
+> implemented. Generic navigation actions, submission verification, and
+> execution history remain planned.
 
 ## 1. Open WebForm
 
@@ -71,23 +72,16 @@ profiles. Chrome uses a profile directory dedicated to WebForm; it does not
 use the user's regular Chrome profile. New websites are active by default;
 there is not yet a UI to edit or deactivate them.
 
-## 5. Describe how to reach the website form
+## 5. Configure a saved flow
 
-If the form has a stable direct URL, the user can configure that target URL.
-Reusable navigation workflows are planned for sites where the user must move
-through multiple pages. Such a workflow could include:
+Configure each website form with a target URL, field mappings, and a submit
+button CSS selector. In the website detail, create a flow and add at least two
+configured forms in the order they should run. Each step uses that form's
+existing mappings and data structure. The forms must belong to the same
+website, have target URLs, and have submit selectors.
 
-1. Navigate to the site's home page.
-2. Click the account or service menu.
-3. Wait for the next page or target element.
-4. Pause for the user if a manual action is needed.
-5. Validate that the expected page has loaded.
-
-The planned action types include navigation, click, wait, validation, human
-interaction, and screenshot.
-
-**Available now:** Set a direct target URL, or open the base/login URL and
-navigate manually in Chrome. Reusable navigation workflows are planned.
+**Available now:** Save ordered form-based flows. Arbitrary navigation actions
+such as clicking site menus before the first form are not yet supported.
 
 ## 6. Configure the target form and map its fields
 
@@ -110,15 +104,15 @@ While filling the page, WebForm reports missing or mismatched selectors.
 **Available now:** Form definitions and field mappings. Visual selector
 inspection and dropdown value translation tables are planned.
 
-## 7. Start an execution
+## 7. Select records and start the flow
 
-The user selects the website, configured form, and local record to use. The
-user opens visible Chrome using the website's dedicated profile. Chrome opens
-the target URL when configured, otherwise the login or base URL.
+Choose a saved flow. Before Chrome opens, select a local record for every
+step; each record must match that step form's data structure. WebForm opens
+the first form's target URL in visible Chrome using the website's dedicated
+profile.
 
-**Available now:** Select a saved record and open the website in visible Chrome
-with its configured persistent profile. The user can sign in and complete
-human verification directly in Chrome.
+**Available now:** Select separate records per step and open the first form in
+the configured persistent profile.
 
 ## 8. Authenticate manually when necessary
 
@@ -128,36 +122,26 @@ challenge themselves. The user then navigates to the configured target form.
 
 WebForm is not intended to bypass CAPTCHA or other verification mechanisms.
 
-## 9. Populate, review, and confirm
+## 9. Fill and confirm each step
 
-After navigation and authentication, WebForm retrieves the selected record,
-resolves its field mappings, and fills the configured website elements. The
-browser remains visible so the user can inspect the completed form.
+After any sign-in or human verification, ask WebForm to fill the current step.
+Review the visible page, then confirm submission in WebForm. WebForm clicks
+that form's configured submit selector. For the next step, it waits for the
+next form's first mapped element, fills it with the record selected for that
+step, and pauses for review and confirmation again. If the expected next form
+does not appear, retrying only waits and fills; it does not click the prior
+submit control again.
 
-The current safety boundary is:
+**Available now:** Visible, per-step review and explicit confirmation before
+each configured submit. The final result still needs to be checked on the
+website.
 
-1. WebForm fills only the configured fields in the current Chrome page.
-2. The user reviews the values in the actual website.
-3. The user submits the website form manually.
+## 10. Check the final result
 
-**Available now:** Record selection, mapping resolution, browser field entry,
-and user review. WebForm does not click the site's submit control.
-
-## 10. Verify and review the result
-
-When submission automation is implemented, it can submit after user
-confirmation and check a configured success condition, such as a confirmation
-message or reference number. Execution history is also planned to record the
-website, form, source record, status, timestamps, completed steps, and errors.
-
-If the website times out after a submission, the application should check
-whether the website accepted it before offering a retry. This avoids
-accidentally submitting the same information twice.
-
-**Available now:** The user submits the external form manually.
-
-**Planned:** Automatic submission, success verification, and execution
-history. There is currently no automation run log.
+After the final confirmed submit, WebForm reports that the submit control was
+clicked. Check the visible page for the site's confirmation or reference
+number. Configured success selectors are not yet checked, and flow progress is
+not persisted as execution history; closing the app discards the active run.
 
 ## What works today
 
@@ -170,8 +154,10 @@ history. There is currently no automation run log.
 | Configure a website form and map local fields to CSS selectors | Implemented |
 | Select a local record and fill the current Chrome form | Implemented |
 | Sign in/complete human verification manually | Supported |
-| Submit the external form automatically | Not implemented; user submits manually |
-| Reusable workflows, verify submissions, and execution history | Not implemented |
+| Save ordered flows of configured forms | Implemented |
+| Select a separate record for every step | Implemented |
+| Review and confirm each step's configured submit | Implemented |
+| Verify final submission and save execution history | Not implemented |
 
 For details on current implementation boundaries, see [WebForm
 functionality](functionalities.md), [Database model and

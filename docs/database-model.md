@@ -57,17 +57,18 @@ foreign keys and are shown in the diagram.
 | `app_settings` | Key/value application settings. `key` is the primary key. |
 | `browser_profiles` | Named browser profile directories and an active flag. |
 | `websites` | Website name, base/login URLs, optional browser profile, description, active flag. |
-| `workflows` | A named navigation workflow belonging to a website. |
-| `workflow_steps` | Ordered workflow actions, including action type, selector, value, and timeout. |
+| `workflows` | A named ordered form flow belonging to a website. |
+| `workflow_steps` | Ordered steps; form-based steps reference a configured `website_forms` row. |
 | `website_forms` | Website form configuration, optional workflow/entity IDs, target URL, submit/success selectors, confirmation flag. |
 | `field_mappings` | Source data-field ID mapped to a target selector and target type, with required, transformation, and default-value metadata. |
 | `automation_runs` | Run status, selected website/form/entity/record identifiers, timestamps, and error text. |
 | `automation_run_steps` | Ordered status entries associated by `run_id`. |
 | `automation_logs` | Level/message entries associated by `run_id`. |
 
-Website, browser-profile, form, and field-mapping rows are created and read by
-the current application. Workflow and automation-run tables remain reserved
-for planned features.
+Website, browser-profile, form, field-mapping, workflow, and form-step rows are
+created and read by the current application. Active flow record selections and
+progress are currently held in application memory; automation-run tables
+remain reserved for durable execution history.
 
 ## Entity and field metadata
 

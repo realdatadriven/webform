@@ -1,0 +1,18 @@
+<div class="card bg-base-100 shadow">
+  <div class="card-body">
+    <h3 class="card-title">{{.Workflow.Name}}</h3>
+    {{if eq .State "complete"}}
+    <div class="alert alert-success">{{.Message}}</div>
+    {{else}}
+    <p class="font-semibold">Step {{.StepNumber}} of {{.StepCount}} · {{.StepName}}</p>
+    <div class="alert {{if .Message}}{{else}}alert-info{{end}}">{{.Message}}</div>
+    {{if eq .State "ready"}}
+    <button class="btn btn-primary btn-sm w-fit" hx-post="/workflow-runs/{{.ID}}/fill" hx-target="#workflow-run-panel" hx-swap="innerHTML">Fill this step</button>
+    {{else if eq .State "review"}}
+    <button class="btn btn-warning btn-sm w-fit" hx-post="/workflow-runs/{{.ID}}/confirm" hx-target="#workflow-run-panel" hx-swap="innerHTML" hx-confirm="Submit this step now? Review the visible form first.">Confirm and submit this step</button>
+    {{else if eq .State "transition"}}
+    <button class="btn btn-outline btn-sm w-fit" hx-post="/workflow-runs/{{.ID}}/retry" hx-target="#workflow-run-panel" hx-swap="innerHTML">Retry next step</button>
+    {{end}}
+    {{end}}
+  </div>
+</div>

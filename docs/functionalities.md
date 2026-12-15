@@ -92,8 +92,9 @@ Each website can have forms configured with:
   on the computer running WebForm.
 - Required mappings, fallback values, and `trim`, `uppercase`, or `lowercase`
   text transformations.
-- Optional submit and success CSS selectors, saved for future execution
-  support; they are not currently used to submit or verify forms.
+- A submit CSS selector used by saved flows after explicit user confirmation.
+- An optional success CSS selector, which is not currently used to verify
+  submissions.
 
 For a configured form, the user can choose a local record and open the site in
 visible Chrome using its persistent profile. The user can sign in and complete
@@ -102,8 +103,19 @@ open form** applies the configured mappings to the current page. Missing
 elements, unsupported element types, unavailable select options, and missing
 required values are reported in WebForm.
 
-WebForm does not submit the external form. The user reviews the populated page
-and submits it manually.
+Users can combine two or more configured forms for the same website into a
+saved, ordered flow. Starting a flow requires selecting a record for each
+step. WebForm opens the first form URL in visible Chrome; the user can sign in
+or complete verification, then ask WebForm to fill the current step. After
+reviewing the page in Chrome, the user confirms each submit in WebForm. After
+submission, WebForm waits for the next step's first mapped element, fills it
+with that step's selected record, and pauses for review again. If the next
+element does not appear, the user can retry the wait without resubmitting the
+previous step.
+
+Flow run state and selected records are held in memory for the current app
+session. The final submit control is clicked only after confirmation, but
+WebForm does not yet verify the site's final result or save execution history.
 
 ## Development in a browser
 
@@ -121,15 +133,15 @@ The host still needs the native development dependencies required by Wails.
 
 ## Not implemented yet
 
-The following planned features are not available yet:
+The following features are not available yet:
 
-- Reusable navigation workflows and workflow steps.
+- Arbitrary navigation actions such as menu clicks before the first configured
+  form, and editing or deleting saved flows.
 - A separate selector-test/element-inspection tool.
-- Automatic submission, submission verification, and execution history.
-- Resumable automation checkpoints and batch execution.
+- Submission verification and execution history.
+- Durable/resumable workflow runs and batch execution.
 - Editing or deleting entities, fields, or records.
 - Entity relationship management and related-record selectors.
 - Import/export, batch operations, or a standalone web deployment.
 
-Website/form configurations currently support creation and use; editing and
-deleting those configurations are not yet available.
+Website and form configurations support creation, editing, and deletion.

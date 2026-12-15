@@ -10,13 +10,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"webform/internal/browser"
 	"webform/internal/data"
 	"webform/internal/database"
 	"webform/internal/websites"
+
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 //go:embed frontend/templates/*.html
@@ -24,14 +26,17 @@ var templates embed.FS
 
 // App struct
 type App struct {
-	ctx        context.Context
-	db         *database.DB
-	data       *data.Service
-	websites   *websites.Service
-	browser    *browser.Manager
-	views      *template.Template
-	fieldIndex atomic.Int64
-	apiServer  *http.Server
+	ctx           context.Context
+	db            *database.DB
+	data          *data.Service
+	websites      *websites.Service
+	browser       *browser.Manager
+	views         *template.Template
+	fieldIndex    atomic.Int64
+	workflowRunMu sync.Mutex
+	workflowRunID atomic.Int64
+	workflowRuns  map[int64]*workflowRun
+	apiServer     *http.Server
 }
 
 // NewApp creates a new App application struct
@@ -55,6 +60,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 	a.websites = websites.NewService(db, filepath.Join(configDir, "webform", "browser-profiles"))
 	a.browser = browser.NewManager()
+	a.workflowRuns = make(map[int64]*workflowRun)
 	a.views = template.Must(template.ParseFS(templates, "frontend/templates/*.html"))
 	a.fieldIndex.Store(0)
 	if runtime.Environment(ctx).BuildType == "dev" {

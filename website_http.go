@@ -34,6 +34,12 @@ func (a *App) serveWebsiteRequest(w http.ResponseWriter, r *http.Request, path s
 		a.createWebsite(w, r)
 	case r.Method == http.MethodGet && path == "mapping-fields":
 		a.renderMappingFields(w, r)
+	case r.Method == http.MethodGet && path == "workflow-step-row":
+		a.renderWorkflowStepRow(w, r)
+	case strings.HasPrefix(path, "workflows/"):
+		a.serveWorkflowRequest(w, r, path)
+	case strings.HasPrefix(path, "workflow-runs/"):
+		a.serveWorkflowRunRequest(w, r, path)
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "websites/"):
 		parts := strings.Split(path, "/")
 		websiteID, err := parseRouteID(parts, 1)
@@ -43,6 +49,14 @@ func (a *App) serveWebsiteRequest(w http.ResponseWriter, r *http.Request, path s
 		}
 		if len(parts) == 4 && parts[2] == "forms" && parts[3] == "new" {
 			a.renderWebsiteFormEditor(w, websiteID, 0)
+			return
+		}
+		if len(parts) == 4 && parts[2] == "workflows" && parts[3] == "new" {
+			a.renderWorkflowEditor(w, websiteID)
+			return
+		}
+		if len(parts) == 4 && parts[2] == "workflows" && parts[3] == "step" {
+			a.renderWorkflowStepRow(w, r)
 			return
 		}
 		if len(parts) == 3 && parts[2] == "edit" {
@@ -63,6 +77,10 @@ func (a *App) serveWebsiteRequest(w http.ResponseWriter, r *http.Request, path s
 		}
 		if len(parts) == 3 && parts[2] == "forms" {
 			a.createWebsiteForm(w, r, websiteID)
+			return
+		}
+		if len(parts) == 3 && parts[2] == "workflows" {
+			a.createWorkflow(w, r, websiteID)
 			return
 		}
 		if len(parts) == 3 && parts[2] == "delete" {
@@ -205,9 +223,15 @@ func (a *App) renderWebsiteDetail(w http.ResponseWriter, websiteID int64) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	workflows, err := a.websites.ListWorkflows(a.ctx, websiteID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	a.execute(w, "website-detail.html", map[string]interface{}{
-		"Website": website,
-		"Forms":   forms,
+		"Website":   website,
+		"Forms":     forms,
+		"Workflows": workflows,
 	})
 }
 

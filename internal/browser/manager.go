@@ -99,6 +99,36 @@ func (m *Manager) Fill(profileID int64, mappings []websites.FieldMapping, record
 	return nil
 }
 
+func (m *Manager) Click(profileID int64, selector string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	browserSession, ok := m.sessions[profileID]
+	if !ok {
+		return fmt.Errorf("open this website in Chrome before continuing the workflow")
+	}
+	ctx, cancel := context.WithTimeout(browserSession.ctx, 45*time.Second)
+	defer cancel()
+	if _, err := chromedp.Run(ctx, chromedp.Click(selector)); err != nil {
+		return fmt.Errorf("click submit selector %q: %w", selector, err)
+	}
+	return nil
+}
+
+func (m *Manager) WaitVisible(profileID int64, selector string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	browserSession, ok := m.sessions[profileID]
+	if !ok {
+		return fmt.Errorf("open this website in Chrome before continuing the workflow")
+	}
+	ctx, cancel := context.WithTimeout(browserSession.ctx, 45*time.Second)
+	defer cancel()
+	if _, err := chromedp.Run(ctx, chromedp.WaitVisible(selector)); err != nil {
+		return fmt.Errorf("wait for next form selector %q: %w", selector, err)
+	}
+	return nil
+}
+
 func (m *Manager) Close() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
