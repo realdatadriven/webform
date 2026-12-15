@@ -10,8 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chromedp/chromedp"
 	"webform/internal/websites"
+
+	"github.com/chromedp/chromedp"
 )
 
 func TestPrepareMappingsUsesDefaultsAndTransformations(t *testing.T) {
@@ -75,7 +76,7 @@ func TestFillMappingsInChrome(t *testing.T) {
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if _, err := w.Write([]byte(`<input id="name"><select id="country"><option value="CV">Cape Verde</option></select><input id="active" type="checkbox"><input id="upload" type="file">`)); err != nil {
+		if _, err := w.Write([]byte(`<input id="name"><select id="country"><option value="CV">Cape Verde</option></select><input id="active" type="checkbox"><input id="upload" type="file"><script>setTimeout(() => { const input = document.createElement("input"); input.id = "delayed"; document.body.append(input); }, 1200);</script>`)); err != nil {
 			t.Errorf("write test page: %v", err)
 		}
 	}))
@@ -96,11 +97,13 @@ func TestFillMappingsInChrome(t *testing.T) {
 		t.Fatalf("launch test Chrome: %v", err)
 	}
 	mappings, err := prepareMappings([]websites.FieldMapping{
+		{SourceFieldName: "delayed", TargetSelector: "#delayed", TargetType: "input"},
 		{SourceFieldName: "name", TargetSelector: "#name", TargetType: "input"},
 		{SourceFieldName: "country", TargetSelector: "#country", TargetType: "select"},
 		{SourceFieldName: "active", TargetSelector: "#active", TargetType: "checkbox"},
 		{SourceFieldName: "upload", TargetSelector: "#upload", TargetType: "file"},
 	}, map[string]interface{}{
+		"delayed": "ready",
 		"name":    `Ada "A" Lovelace`,
 		"country": "CV",
 		"active":  int64(1),
@@ -116,6 +119,7 @@ func TestFillMappingsInChrome(t *testing.T) {
 	}
 	result, err := chromedp.Run(browserContext, chromedp.Evaluate[string](`JSON.stringify({
 		name: document.querySelector("#name").value,
+		delayed: document.querySelector("#delayed").value,
 		country: document.querySelector("#country").value,
 		active: document.querySelector("#active").checked,
 		upload: document.querySelector("#upload").files[0].name
@@ -123,7 +127,7 @@ func TestFillMappingsInChrome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read filled values: %v", err)
 	}
-	expected := `{"name":"Ada \"A\" Lovelace","country":"CV","active":true,"upload":"identity.pdf"}`
+	expected := `{"name":"Ada \"A\" Lovelace","delayed":"ready","country":"CV","active":true,"upload":"identity.pdf"}`
 	if result != expected {
 		t.Fatalf("unexpected values: got %s want %s", result, expected)
 	}

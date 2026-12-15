@@ -11,8 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/chromedp/chromedp"
 	"webform/internal/websites"
+
+	"github.com/chromedp/chromedp"
 )
 
 type Manager struct {
@@ -146,6 +147,9 @@ func prepareMappings(mappings []websites.FieldMapping, record map[string]interfa
 }
 
 func fillMapping(ctx context.Context, mapping preparedMapping) error {
+	const selectorRetries = 3
+	const selectorRetryDelay = 500 * time.Millisecond
+
 	if mapping.target == "file" {
 		if strings.TrimSpace(mapping.value) == "" {
 			return nil
@@ -169,14 +173,37 @@ func fillMapping(ctx context.Context, mapping preparedMapping) error {
 	if err != nil {
 		return err
 	}
-	message, err := chromedp.Run(ctx, chromedp.Evaluate[string](script))
-	if err != nil {
-		return err
-	}
-	if message != "" {
-		return fmt.Errorf("%s", message)
+	for attempt := 0; attempt <= selectorRetries; attempt++ {
+		message, err := runFillScript(ctx, script)
+		if err != nil {
+			return err
+		}
+		if message != "no element found" {
+			if message != "" {
+				return fmt.Errorf("%s", message)
+			}
+			return nil
+		}
+		if attempt == selectorRetries {
+			return fmt.Errorf("%s", message)
+		}
+		timer := time.NewTimer(selectorRetryDelay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
 	}
 	return nil
+}
+
+func runFillScript(ctx context.Context, script string) (string, error) {
+	message, err := chromedp.Run(ctx, chromedp.Evaluate[string](script))
+	if err != nil {
+		return "", err
+	}
+	return message, nil
 }
 
 func transform(value, operation string) (string, error) {
