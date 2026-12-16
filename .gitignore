@@ -2,6 +2,7 @@ build/bin
 node_modules
 frontend/dist
 frontend/node_modules
+extension/dist
 scripts/seed_visto.sql
 Gravação 2026-12-15 092454.gif
 visto

@@ -27,6 +27,10 @@ Technical documentation:
 - [Frontend and application logic](docs/frontend-and-app-logic.md)
 - [CI and release builds](docs/releases.md)
 
+The standalone Chrome form inspector and draft-filling extension is in
+[extension/](extension/README.md). It stores profile data locally and supports
+JSON transfer; it does not share the desktop application's SQLite database.
+
 ## Development
 
 Requirements:

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebForm Draft Filler</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">LOCAL FORM DRAFTS</p>
+        <h1>WebForm Draft Filler</h1>
+        <p class="privacy">Drafts stay in this browser profile and are not encrypted.</p>
+      </header>
+
+      <section class="toolbar" aria-label="Profile actions">
+        <label for="profile-select">Profile</label>
+        <select id="profile-select"></select>
+        <button id="new-profile" type="button">New</button>
+      </section>
+
+      <section class="actions" aria-label="Form actions">
+        <button id="inspect" type="button" class="primary">Inspect this page</button>
+        <button id="fill" type="button">Fill page</button>
+      </section>
+      <p id="page-context" class="muted">Inspect a page to get started.</p>
+      <p id="status" role="status" aria-live="polite"></p>
+
+      <section id="profile-editor" hidden>
+        <label for="profile-name">Profile name</label>
+        <input id="profile-name" type="text" maxlength="80" />
+        <div class="field-heading">
+          <h2>Fields</h2>
+          <span>Required marks are editable hints</span>
+        </div>
+        <div id="fields"></div>
+        <div class="actions">
+          <button id="save-profile" type="button" class="primary">Save draft</button>
+          <button id="delete-profile" type="button" class="danger">Delete profile</button>
+        </div>
+      </section>
+
+      <section class="transfer">
+        <h2>Transfer values</h2>
+        <p>JSON exports can contain personal data and are not encrypted.</p>
+        <div class="actions">
+          <button id="export" type="button">Export JSON</button>
+          <label class="button" for="import-file">Import JSON</label>
+          <input id="import-file" type="file" accept="application/json,.json" hidden />
+        </div>
+      </section>
+      <dialog id="import-dialog">
+        <h2>Import values?</h2>
+        <p id="import-preview"></p>
+        <div class="actions">
+          <button id="cancel-import" type="button">Cancel</button>
+          <button id="confirm-import" type="button" class="primary">Import into profile</button>
+        </div>
+      </dialog>
+    </main>
+    <script type="module" src="./panel.ts"></script>
+  </body>
+</html>

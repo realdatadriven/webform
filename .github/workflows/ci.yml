@@ -33,7 +33,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            extension/package-lock.json
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -42,6 +44,34 @@ jobs:
       - name: Build frontend
         working-directory: frontend
         run: npm run build
+
+      - name: Install extension dependencies
+        working-directory: extension
+        run: npm ci
+
+      - name: Test extension
+        working-directory: extension
+        run: npm test
+
+      - name: Audit extension dependencies
+        working-directory: extension
+        run: npm audit
+
+      - name: Build Chrome extension
+        working-directory: extension
+        run: npm run build
+
+      - name: Package Chrome extension
+        run: |
+          cd extension/dist
+          zip -qr "$GITHUB_WORKSPACE/chrome-extension.zip" .
+
+      - name: Upload Chrome extension artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chrome-extension-package
+          path: chrome-extension.zip
+          if-no-files-found: error
 
       - name: Test Go packages
         run: go test ./...

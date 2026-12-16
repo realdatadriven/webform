@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "WebForm Draft Filler",
+  "version": "0.1.0",
+  "description": "Inspect forms, save local drafts, and fill fields when you choose.",
+  "permissions": ["activeTab", "scripting", "storage", "sidePanel"],
+  "action": {
+    "default_title": "Open WebForm Draft Filler"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "side-panel.html"
+  }
+}

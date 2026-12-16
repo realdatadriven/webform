@@ -1,0 +1,78 @@
+# WebForm Draft Filler extension
+
+This is a standalone Chrome Manifest V3 extension. It inspects the active page
+only after you ask, stores profiles and drafts in the browser's local IndexedDB,
+and fills mapped fields only after confirmation. It never submits a website
+form.
+
+## Development
+
+```sh
+npm ci
+npm test
+npm run build
+```
+
+## CI and Chrome Web Store releases
+
+Pull requests and pushes to `main` run extension tests, `npm audit`, and a
+production build as part of the repository CI. CI also uploads a
+`chrome-extension-package` ZIP artifact for manual testing.
+
+The separate **Chrome extension release** workflow is manual. Run it from
+`main` with **Publish to store** left off to build/download a package without
+contacting the store. To submit an update:
+
+1. Increment `version` in `public/manifest.json`, merge the change, and create
+   a matching `extension-vX.Y.Z` Git tag.
+2. In GitHub, create a `chrome-web-store` environment. Configure required
+   reviewers there if you want an approval pause before publication.
+3. Add these environment secrets: `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`,
+   `CWS_REFRESH_TOKEN`, `CWS_PUBLISHER_ID`, and `CWS_EXTENSION_ID`.
+4. Configure the Google Chrome Web Store API and an OAuth refresh token with
+   the `https://www.googleapis.com/auth/chromewebstore` scope. Dispatch the
+   release workflow from the matching tag and turn **Publish to store** on.
+
+The publishing job verifies that the tag matches the manifest version,
+uploads the ZIP, and submits it for Chrome Web Store review. It does not skip
+review, and Chrome must approve the submission before an update is published.
+The API cannot create a new store listing: publish the first version and
+complete the Store listing/privacy setup manually in the Developer Dashboard.
+
+See Google's [Chrome Web Store API guide](https://developer.chrome.com/docs/webstore/using-api)
+for current publisher/API setup requirements.
+
+In Chrome, open `chrome://extensions`, enable **Developer mode**, choose **Load
+unpacked**, and select `extension/dist` after building.
+
+The extension asks only for `activeTab`, `scripting`, `storage`, and `sidePanel`
+permissions. It does not have a server, cloud sync, broad host access, or access
+to the user's regular WebForm SQLite database.
+
+## Using the first version
+
+1. Open a regular `http` or `https` form page, click the extension icon, then
+   choose **Inspect this page**.
+2. Review the discovered fields and their editable keys/labels/required hints.
+   Password, hidden, and sensitive-looking fields are excluded.
+3. Give the profile a name and choose **Save draft**. Field edits are
+   autosaved after a short pause once the profile has a name.
+4. On the same form page, choose **Fill page** and confirm. Review the results
+   and the website form yourself before submitting.
+5. To transfer data, export a versioned JSON file. The recipient can import it
+   into a profile and map those values to an inspected form.
+
+File controls are detected but not populated; select each file through the
+website's normal file control. Local drafts and JSON exports can contain
+personal data and are not encrypted. Keep exports private and delete them when
+no longer needed.
+
+## Current limitations
+
+- Required-field detection is heuristic and editable.
+- Templates use the origin, page path, and a form-control signature to guard
+  against filling a changed page. Reinspect when page fields change.
+- Custom widgets, cross-origin frames, shadow DOM controls, and multi-page
+  workflows are outside the first version.
+- The extension stores no page values during inspection. Values are entered in
+  the side panel or deliberately imported.
