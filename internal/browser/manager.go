@@ -13,7 +13,9 @@ import (
 
 	"webform/internal/websites"
 
+	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote"
 )
 
 type Manager struct {
@@ -74,6 +76,96 @@ func (m *Manager) Open(profileID int64, profileDirectory, startURL string) error
 		cancelAlloc: cancelAllocator,
 	}
 	return nil
+}
+
+// OpenRemote attaches to an existing Chrome tab matching its exact URL or title.
+func (m *Manager) OpenRemote(profileID int64, debuggingAddress, targetURLOrTitle string) error {
+	if profileID < 1 {
+		return fmt.Errorf("browser profile is required")
+	}
+	if strings.TrimSpace(debuggingAddress) == "" {
+		return fmt.Errorf("Chrome debugging address is required")
+	}
+	if strings.TrimSpace(targetURLOrTitle) == "" {
+		return fmt.Errorf("target URL or title is required")
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.sessions[profileID]; ok {
+		return fmt.Errorf("browser profile already has an open manager session")
+	}
+
+	allocatorContext, cancelAllocator := remote.NewAllocator(context.Background(), strings.TrimSpace(debuggingAddress))
+	browserContext, cancelBrowser := chromedp.NewContext(allocatorContext)
+	targetsContext, cancelTargetsTimeout := context.WithTimeout(browserContext, 15*time.Second)
+	targets, err := chromedp.Targets(targetsContext)
+	cancelTargetsTimeout()
+	if err != nil {
+		cancelBrowser()
+		cancelAllocator()
+		return fmt.Errorf("list remote Chrome tabs: %w", err)
+	}
+	matchingTarget, err := findTarget(targets, strings.TrimSpace(targetURLOrTitle))
+	if err != nil {
+		cancelBrowser()
+		cancelAllocator()
+		return err
+	}
+
+	attachedContext, cancelAttached := chromedp.NewContext(
+		browserContext,
+		chromedp.WithTargetID(matchingTarget.TargetID),
+		chromedp.WithDetachOnCancel(),
+	)
+	attachContext, cancelAttachTimeout := context.WithTimeout(attachedContext, 15*time.Second)
+	_, err = chromedp.Run(attachContext, chromedp.Title())
+	cancelAttachTimeout()
+	if err != nil {
+		cancelAttached()
+		cancelBrowser()
+		cancelAllocator()
+		return fmt.Errorf("attach to remote Chrome tab: %w", err)
+	}
+
+	cancelSession := func() {
+		cancelAttached()
+		cancelBrowser()
+	}
+	m.sessions[profileID] = session{
+		ctx:         attachedContext,
+		cancel:      cancelSession,
+		cancelAlloc: cancelAllocator,
+	}
+	return nil
+}
+
+func findTarget(targets []*target.Info, match string) (*target.Info, error) {
+	var urlMatches, titleMatches []*target.Info
+	for _, candidate := range targets {
+		if candidate.Type != "page" {
+			continue
+		}
+		if candidate.URL == match {
+			urlMatches = append(urlMatches, candidate)
+		}
+		if candidate.Title == match {
+			titleMatches = append(titleMatches, candidate)
+		}
+	}
+	if len(urlMatches) == 1 {
+		return urlMatches[0], nil
+	}
+	if len(urlMatches) > 1 {
+		return nil, fmt.Errorf("multiple remote Chrome tabs match URL %q", match)
+	}
+	if len(titleMatches) == 1 {
+		return titleMatches[0], nil
+	}
+	if len(titleMatches) > 1 {
+		return nil, fmt.Errorf("multiple remote Chrome tabs match title %q", match)
+	}
+	return nil, fmt.Errorf("no remote Chrome tab matches URL or title %q", match)
 }
 
 func (m *Manager) Fill(profileID int64, mappings []websites.FieldMapping, record map[string]interface{}) error {

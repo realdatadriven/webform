@@ -12,8 +12,70 @@ import (
 
 	"webform/internal/websites"
 
+	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
 )
+
+func TestFindTargetMatchesURLOrTitle(t *testing.T) {
+	urlMatch := &target.Info{TargetID: "url-match", Type: "page", URL: "https://example.test/form", Title: "Registration"}
+	titleMatch := &target.Info{TargetID: "title-match", Type: "page", URL: "https://example.test/other", Title: "Registration"}
+
+	tests := []struct {
+		name      string
+		targets   []*target.Info
+		match     string
+		wantID    target.ID
+		wantError bool
+	}{
+		{
+			name:    "exact URL takes precedence over matching title",
+			targets: []*target.Info{titleMatch, urlMatch},
+			match:   "https://example.test/form",
+			wantID:  "url-match",
+		},
+		{
+			name:    "matches title",
+			targets: []*target.Info{titleMatch},
+			match:   "Registration",
+			wantID:  "title-match",
+		},
+		{
+			name: "ignores non-page targets",
+			targets: []*target.Info{
+				{TargetID: "worker", Type: "worker", URL: "https://example.test/form"},
+			},
+			match:     "https://example.test/form",
+			wantError: true,
+		},
+		{
+			name: "rejects ambiguous titles",
+			targets: []*target.Info{
+				titleMatch,
+				{TargetID: "another-title-match", Type: "page", Title: "Registration"},
+			},
+			match:     "Registration",
+			wantError: true,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := findTarget(test.targets, test.match)
+			if test.wantError {
+				if err == nil {
+					t.Fatal("expected target matching error")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("find target: %v", err)
+			}
+			if got.TargetID != test.wantID {
+				t.Fatalf("got target %q, want %q", got.TargetID, test.wantID)
+			}
+		})
+	}
+}
 
 func TestPrepareMappingsUsesDefaultsAndTransformations(t *testing.T) {
 	mappings := []websites.FieldMapping{
