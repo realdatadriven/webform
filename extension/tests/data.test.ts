@@ -104,6 +104,24 @@ describe("field data validation", () => {
     });
   });
 
+  it("uses page values only when a profile does not already have a draft value", () => {
+    const savedField = {
+      ...field("first_tab"),
+      locator: { kind: "name" as const, value: "firstTab", tag: "input" },
+    };
+    const inspectedField = { ...savedField, label: "Updated label" };
+
+    const merged = mergeInspectedData(
+      [savedField],
+      { first_tab: "saved draft" },
+      [inspectedField],
+      { first_tab: "current page value" },
+    );
+
+    expect(merged.values).toEqual({ first_tab: "saved draft" });
+    expect(merged.fields[0]?.label).toBe("first_tab");
+  });
+
   it("keeps same-key controls from different tabs as separate fields", () => {
     const first = {
       ...field("answer"),

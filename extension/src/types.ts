@@ -30,6 +30,7 @@ export interface FieldDefinition {
     groupIndex?: number;
   };
   options?: string[];
+  optionLabels?: string[];
   multiple?: boolean;
   sensitive?: boolean;
   excluded?: boolean;

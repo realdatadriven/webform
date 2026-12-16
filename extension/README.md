@@ -65,20 +65,27 @@ to the user's regular WebForm SQLite database.
 ## Using the first version
 
 1. Open a regular `http` or `https` form page, click the extension icon, then
-   choose **Inspect this page**.
+   choose **Inspect this page**. Only visible controls in the current form tab
+   are scanned; open another form tab and inspect again to merge its fields
+   into the same profile.
 2. Review the discovered fields and their editable keys/labels/required hints.
-   Password, hidden, and sensitive-looking fields are excluded.
+   Select controls display the page's option labels while keeping their actual
+   option values for filling. Password, actual hidden-input, and
+   sensitive-looking fields are excluded.
 3. Give the profile a name and choose **Save draft**. Field edits are
    autosaved after a short pause once the profile has a name.
-4. On the same form page, choose **Fill page** and confirm. Review the results
-   and the website form yourself before submitting.
+4. On each form tab, choose **Fill page** and confirm. Only fields from the
+   currently inspected tab are filled. Review the results and the website form
+   yourself before submitting.
 5. To transfer data, export a versioned JSON file. The recipient can import it
    into a profile and map those values to an inspected form.
 
-File controls are detected but not populated; select each file through the
-website's normal file control. Local drafts and JSON exports can contain
-personal data and are not encrypted. Keep exports private and delete them when
-no longer needed.
+Inspection uses the current values of supported visible controls as initial
+draft values. Hidden HTML inputs, password controls, and sensitive-looking
+fields are not captured. File controls are detected but not populated; select
+each file through the website's normal file control. Local drafts and JSON
+exports can contain personal data and are not encrypted. Keep exports private
+and delete them when no longer needed.
 
 ## Current limitations
 
@@ -87,5 +94,6 @@ no longer needed.
   against filling a changed page. Reinspect when page fields change.
 - Custom widgets, cross-origin frames, shadow DOM controls, and multi-page
   workflows are outside the first version.
-- The extension stores no page values during inspection. Values are entered in
-  the side panel or deliberately imported.
+- Inspection only reads values from controls visible on the current form tab;
+  revisit and inspect each tab to add its fields. Existing draft values are
+  preserved when a tab is rescanned.

@@ -86,6 +86,7 @@ describe("page inspection and filling", () => {
           type: string;
           required: boolean;
           options?: string[];
+          optionLabels?: string[];
           locator?: { groupIndex?: number };
         }>;
         values: Record<string, string>;
@@ -106,6 +107,9 @@ describe("page inspection and filling", () => {
       .toBe("Placeholder fallback");
     expect(response.inspection.fields.find((field) => field.key === "nameonly")?.label).toBe("nameOnly");
     expect(response.inspection.fields.find((field) => field.key === "contact")?.options).toEqual(["email", "phone"]);
+    expect(response.inspection.fields.find((field) => field.key === "country")?.options).toEqual(["NZ"]);
+    expect(response.inspection.fields.find((field) => field.key === "country")?.optionLabels)
+      .toEqual(["New Zealand"]);
     expect(response.inspection.fields.find((field) => field.key === "fullname")?.required).toBe(true);
     expect(response.inspection.fields.find((field) => field.key === "duplicate")?.locator?.groupIndex).toBe(0);
     expect(response.inspection.fields.find((field) => field.key === "duplicate_2")?.locator?.groupIndex).toBe(1);
@@ -133,7 +137,7 @@ describe("page inspection and filling", () => {
       <section id="second-tab" style="display:none"><input name="secondTab" value="second value"></section>`;
     for (const element of document.querySelectorAll("input")) {
       Object.defineProperty(element, "getClientRects", {
-        value: () => element.closest("#second-tab")?.getAttribute("style") === "display:none"
+        value: () => element.closest("section")?.getAttribute("style") === "display:none"
           ? { length: 0 }
           : { length: 1 },
       });
@@ -189,14 +193,15 @@ describe("page inspection and filling", () => {
     }) as { type: string; results: Array<{ key: string; status: string }> };
 
     expect(response.type).toBe("fill-page-result");
+    expect(response.results.find((result) => result.key === "languages")?.status).toBe("filled");
     expect((document.getElementById("full-name") as HTMLInputElement).value).toBe("Alex Example");
     expect((document.getElementById("country") as HTMLSelectElement).value).toBe("NZ");
     expect((document.querySelector('input[name="contact"][value="phone"]') as HTMLInputElement).checked).toBe(true);
     expect((document.getElementById("duplicate-one") as HTMLInputElement).value).toBe("first value");
     expect((document.getElementById("duplicate-two") as HTMLInputElement).value).toBe("second value");
     expect((document.getElementById("same-name-checkbox") as HTMLInputElement).checked).toBe(true);
-    expect(Array.from((document.getElementById("languages") as HTMLSelectElement).selectedOptions)
-      .map((option) => option.value)).toEqual(["en", "fr"]);
+    expect(Array.from((document.getElementById("languages") as HTMLSelectElement).options)
+      .filter((option) => option.selected).map((option) => option.value)).toEqual(["en", "fr"]);
     expect(response.results.find((result) => result.key === "attachment")?.status).toBe("skipped");
     expect(response.results.find((result) => result.key === "account_password")?.status).toBe("skipped");
     expect((document.getElementById("full-name") as HTMLInputElement).value).toBe("Alex Example");

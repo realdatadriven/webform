@@ -53,7 +53,10 @@ function isPageMessage(message: unknown): message is PageMessage {
 
 async function handlePageRequest(message: PageMessage): Promise<ContentMessage> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  console.debug("[WebForm Draft Filler] Active tab found.", { tabId: tab?.id, url: tab?.url });
+  console.debug("[WebForm Draft Filler] Active tab found.", {
+    tabId: tab?.id,
+    urlAvailable: Boolean(tab?.url),
+  });
   if (tab?.id === undefined) {
     throw new Error("No active tab was found in this window. Select a page and try again.");
   }

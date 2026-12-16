@@ -204,8 +204,8 @@ function createValueControl(field: FieldDefinition, value: string): HTMLElement 
       select.size = Math.min(5, Math.max(2, field.options.length));
     }
     select.add(new Option("Choose a value", ""));
-    for (const option of field.options) {
-      select.add(new Option(option, option));
+    for (const [index, option] of field.options.entries()) {
+      select.add(new Option(field.optionLabels?.[index] ?? option, option));
     }
     if (select.multiple) {
       const selected = new Set(value.split(",").map((part) => part.trim()));
@@ -393,6 +393,7 @@ fieldList.addEventListener("change", (event) => {
   if (targetField) {
     field.type = targetField.type;
     field.options = targetField.options;
+    field.optionLabels = targetField.optionLabels;
     field.multiple = targetField.multiple;
     if (!field.requiredOverride) {
       field.required = targetField.required;

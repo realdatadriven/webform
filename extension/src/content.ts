@@ -90,6 +90,9 @@ function inspectPage(): Inspection {
     const count = (seenKeys.get(baseKey) ?? 0) + 1;
     seenKeys.set(baseKey, count);
     const key = count === 1 ? baseKey : `${baseKey}_${count}`;
+    const selectOptions = type === "select" && first instanceof HTMLSelectElement
+      ? Array.from(first.options).filter((option) => option.value)
+      : [];
     const field: FieldDefinition = {
       key,
       label: label || `Field ${fields.length + 1}`,
@@ -98,10 +101,16 @@ function inspectPage(): Inspection {
       locator: locatorFor(first, controls.indexOf(first), elements.length > 1
         && (type === "radio" || type === "checkbox")),
       multiple: first instanceof HTMLSelectElement ? first.multiple : undefined,
-      options: type === "select" || type === "radio" || type === "checkbox" && elements.length > 1
+      options: type === "select"
+        ? selectOptions.map((option) => option.value)
+        : type === "radio" || type === "checkbox" && elements.length > 1
         ? elements.flatMap((element) => element instanceof HTMLSelectElement
           ? Array.from(element.options).filter((option) => option.value).map((option) => option.value)
           : [element.value || element.id || labelFor(element)]).filter(Boolean)
+        : undefined,
+      optionLabels: type === "select"
+        ? selectOptions.map((option) => option.getAttribute("label")?.trim()
+          || option.textContent?.trim() || option.value)
         : undefined,
     };
     fields.push(field);
@@ -116,6 +125,7 @@ function inspectPage(): Inspection {
     field.locator,
     field.multiple,
     field.options,
+    field.optionLabels,
   ])).sort().join("|");
   return {
     origin: window.location.origin,
