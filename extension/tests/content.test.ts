@@ -28,21 +28,24 @@ beforeEach(() => {
     <form>
       <label for="full-name">Full name</label>
       <input id="full-name" name="fullName" required value="value already on page">
+      <input name="titleOnly" title="Title fallback" value="title default">
+      <input name="placeholderOnly" placeholder="Placeholder fallback" value="placeholder default">
+      <input name="nameOnly" value="name default">
       <label for="country">Country</label>
       <select id="country" name="country" required>
-        <option value="">Choose one</option><option value="NZ">New Zealand</option>
+        <option value="">Choose one</option><option value="NZ" selected>New Zealand</option>
       </select>
       <fieldset>
         <legend>Contact method</legend>
         <label><input type="radio" name="contact" value="email"> Email</label>
-        <label><input type="radio" name="contact" value="phone"> Phone</label>
+        <label><input type="radio" name="contact" value="phone" checked> Phone</label>
       </fieldset>
       <label for="duplicate-one">First duplicate</label>
       <input id="duplicate-one" name="duplicate">
       <label for="duplicate-two">Second duplicate</label>
       <input id="duplicate-two" name="duplicate">
       <label for="same-name-checkbox">Same-name checkbox</label>
-      <input id="same-name-checkbox" type="checkbox" name="duplicate" value="checked">
+      <input id="same-name-checkbox" type="checkbox" name="duplicate" value="checked" checked>
       <label for="languages">Languages</label>
       <select id="languages" name="languages" multiple>
         <option value="en">English</option><option value="fr">French</option><option value="es">Spanish</option>
@@ -71,7 +74,7 @@ function send(message: unknown): Promise<unknown> {
 }
 
 describe("page inspection and filling", () => {
-  it("inspects visible controls without collecting their current values", async () => {
+  it("uses label fallbacks and captures defaults from visible supported controls", async () => {
     const response = await send({ type: "inspect-page" }) as {
       type: string;
       inspection: {
@@ -79,12 +82,15 @@ describe("page inspection and filling", () => {
         pageKey: string;
         fields: Array<{
           key: string;
+          label: string;
           type: string;
           required: boolean;
           options?: string[];
           locator?: { groupIndex?: number };
         }>;
+        values: Record<string, string>;
         excludedSensitiveCount: number;
+        signature: string;
       };
     };
 
@@ -92,15 +98,58 @@ describe("page inspection and filling", () => {
     expect(response.inspection.origin).toBe("http://localhost:3000");
     expect(response.inspection.pageKey).toBe("http://localhost:3000/apply");
     expect(response.inspection.fields.map((field) => field.key)).toEqual([
-      "fullname", "country", "contact", "duplicate", "duplicate_2", "duplicate_3", "languages", "attachment",
+      "fullname", "titleonly", "placeholderonly", "nameonly", "country", "contact",
+      "duplicate", "duplicate_2", "duplicate_3", "languages", "attachment",
     ]);
+    expect(response.inspection.fields.find((field) => field.key === "titleonly")?.label).toBe("Title fallback");
+    expect(response.inspection.fields.find((field) => field.key === "placeholderonly")?.label)
+      .toBe("Placeholder fallback");
+    expect(response.inspection.fields.find((field) => field.key === "nameonly")?.label).toBe("nameOnly");
     expect(response.inspection.fields.find((field) => field.key === "contact")?.options).toEqual(["email", "phone"]);
     expect(response.inspection.fields.find((field) => field.key === "fullname")?.required).toBe(true);
     expect(response.inspection.fields.find((field) => field.key === "duplicate")?.locator?.groupIndex).toBe(0);
     expect(response.inspection.fields.find((field) => field.key === "duplicate_2")?.locator?.groupIndex).toBe(1);
+    expect(response.inspection.values).toMatchObject({
+      fullname: "value already on page",
+      titleonly: "title default",
+      placeholderonly: "placeholder default",
+      nameonly: "name default",
+      country: "NZ",
+      contact: "phone",
+      duplicate_3: "true",
+    });
     expect(response.inspection.excludedSensitiveCount).toBe(1);
-    expect(JSON.stringify(response.inspection)).not.toContain("value already on page");
     expect(JSON.stringify(response.inspection)).not.toContain("secret-token");
+    expect(response.inspection.fields.some((field) => field.key === "csrf")).toBe(false);
+
+    (document.getElementById("full-name") as HTMLInputElement).value = "changed after inspection";
+    const updated = await send({ type: "inspect-page" }) as typeof response;
+    expect(updated.inspection.signature).toBe(response.inspection.signature);
+  });
+
+  it("scans only the currently visible form tab", async () => {
+    document.body.innerHTML = `
+      <section id="first-tab"><input name="firstTab" value="first value"></section>
+      <section id="second-tab" style="display:none"><input name="secondTab" value="second value"></section>`;
+    for (const element of document.querySelectorAll("input")) {
+      Object.defineProperty(element, "getClientRects", {
+        value: () => element.closest("#second-tab")?.getAttribute("style") === "display:none"
+          ? { length: 0 }
+          : { length: 1 },
+      });
+    }
+
+    const first = await send({ type: "inspect-page" }) as {
+      inspection: { fields: Array<{ key: string }>; values: Record<string, string> };
+    };
+    expect(first.inspection.fields.map((field) => field.key)).toEqual(["firsttab"]);
+    expect(first.inspection.values).toEqual({ firsttab: "first value" });
+
+    document.getElementById("first-tab")?.setAttribute("style", "display:none");
+    document.getElementById("second-tab")?.removeAttribute("style");
+    const second = await send({ type: "inspect-page" }) as typeof first;
+    expect(second.inspection.fields.map((field) => field.key)).toEqual(["secondtab"]);
+    expect(second.inspection.values).toEqual({ secondtab: "second value" });
   });
 
   it("fills supported controls, reports files for manual selection, and does not submit", async () => {

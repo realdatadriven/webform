@@ -1,7 +1,17 @@
 import type { ContentMessage, PageMessage } from "./types";
 
-chrome.runtime.onInstalled.addListener(() => {
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+chrome.action.onClicked.addListener((tab) => {
+  if (tab.id === undefined) {
+    console.error("[WebForm Draft Filler] The action click did not include a tab ID.");
+    return;
+  }
+  console.debug("[WebForm Draft Filler] Extension action invoked.", {
+    tabId: tab.id,
+    urlAvailable: Boolean(tab.url),
+  });
+  void chrome.sidePanel.open({ tabId: tab.id }).catch((error: unknown) => {
+    console.error("[WebForm Draft Filler] Could not open the side panel.", error);
+  });
 });
 
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
@@ -11,10 +21,13 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
 
   void handlePageRequest(message)
     .then(sendResponse)
-    .catch((error: unknown) => sendResponse({
-      type: "page-error",
-      message: error instanceof Error ? error.message : "The page request failed.",
-    }));
+    .catch((error: unknown) => {
+      console.error("[WebForm Draft Filler] Active tab request failed.", error);
+      sendResponse({
+        type: "page-error",
+        message: error instanceof Error ? error.message : "The page request failed.",
+      });
+    });
   return true;
 });
 
@@ -39,27 +52,50 @@ function isPageMessage(message: unknown): message is PageMessage {
 }
 
 async function handlePageRequest(message: PageMessage): Promise<ContentMessage> {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab?.id) {
-    throw new Error("No active browser tab was found.");
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  console.debug("[WebForm Draft Filler] Active tab found.", { tabId: tab?.id, url: tab?.url });
+  if (tab?.id === undefined) {
+    throw new Error("No active tab was found in this window. Select a page and try again.");
   }
-  if (!tab.url || !/^https?:\/\//i.test(tab.url)) {
-    throw new Error("This page cannot be inspected. Open a regular http or https page first.");
+  console.debug("[WebForm Draft Filler] Sending page request to active tab.", {
+    tabId: tab.id,
+    requestType: message.type,
+  });
+  let result: unknown;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+    result = await chrome.tabs.sendMessage(tab.id, message);
+  } catch (error) {
+    const detail = error instanceof Error ? ` Details: ${error.message}` : "";
+    throw new Error(`Chrome could not access the active tab. Confirm it is a regular http or https page and that extension access is allowed.${detail}`, {
+      cause: error,
+    });
   }
-  if (message.type === "fill-page") {
-    const activeURL = new URL(tab.url);
-    if (activeURL.origin !== message.expectedOrigin
-      || `${activeURL.origin}${activeURL.pathname}` !== message.expectedPageKey) {
-      throw new Error("The active page changed after inspection. Inspect it again before filling.");
-    }
-  }
-
-  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
-  const result = await chrome.tabs.sendMessage(tab.id, message);
   if (!isContentMessage(result)) {
     throw new Error("The page returned an invalid response. Try inspecting it again.");
   }
+  console.debug("[WebForm Draft Filler] Active tab response received.", {
+    tabId: tab.id,
+    responseType: result.type,
+    origin: result.type === "inspect-page-result" ? result.inspection.origin : undefined,
+  });
+  if (message.type === "inspect-page" && result.type === "inspect-page-result"
+    && !isHttpOrigin(result.inspection?.origin)) {
+    throw new Error("This page cannot be inspected because Chrome restricts extensions on browser and extension pages. Open a regular http or https page first.");
+  }
   return result;
+}
+
+function isHttpOrigin(origin: unknown): origin is string {
+  if (typeof origin !== "string") {
+    return false;
+  }
+  try {
+    const protocol = new URL(origin).protocol;
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
 }
 
 function isContentMessage(message: unknown): message is ContentMessage {

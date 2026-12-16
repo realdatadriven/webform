@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isSensitiveField,
+  mergeInspectedData,
   mergeInspectedFields,
   normalizeKey,
   validateFields,
@@ -78,5 +79,43 @@ describe("field data validation", () => {
       },
       { ...existing[1], locator: undefined },
     ]);
+  });
+
+  it("adds fields from later tab scans, keeps earlier locators, and preserves draft values", () => {
+    const firstTabField = {
+      ...field("first_tab"),
+      locator: { kind: "name" as const, value: "firstTab", tag: "input" },
+    };
+    const secondTabField = {
+      ...field("second_tab"),
+      locator: { kind: "name" as const, value: "secondTab", tag: "input" },
+    };
+    const merged = mergeInspectedData(
+      [firstTabField],
+      { first_tab: "saved draft" },
+      [secondTabField],
+      { second_tab: "page default" },
+    );
+
+    expect(merged.fields).toEqual([firstTabField, secondTabField]);
+    expect(merged.values).toEqual({
+      first_tab: "saved draft",
+      second_tab: "page default",
+    });
+  });
+
+  it("keeps same-key controls from different tabs as separate fields", () => {
+    const first = {
+      ...field("answer"),
+      locator: { kind: "id" as const, value: "first-answer", tag: "input" },
+    };
+    const second = {
+      ...field("answer"),
+      locator: { kind: "id" as const, value: "second-answer", tag: "input" },
+    };
+    const merged = mergeInspectedData([first], { answer: "first" }, [second], { answer: "second" });
+
+    expect(merged.fields.map((item) => item.key)).toEqual(["answer", "answer_2"]);
+    expect(merged.values).toEqual({ answer: "first", answer_2: "second" });
   });
 });

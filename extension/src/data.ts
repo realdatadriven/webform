@@ -98,25 +98,53 @@ export function mergeInspectedFields(
     }
   }
 
-  const matchedKeys = new Set<string>();
-  const merged = inspectedFields.map((field) => {
-    const existing = existingByKey.get(field.key)
-      ?? (field.locator && existingByLocator.get(fieldLocatorId(field.locator)));
+  const mergedKeys = new Set(existingFields.map((field) => field.key));
+  const updatedByKey = new Map<string, FieldDefinition>();
+  const added: FieldDefinition[] = [];
+  for (const field of inspectedFields) {
+    const locatorMatch = field.locator ? existingByLocator.get(fieldLocatorId(field.locator)) : undefined;
+    const keyMatch = existingByKey.get(field.key);
+    const existing = locatorMatch ?? (keyMatch && (!keyMatch.locator || !field.locator
+      || fieldLocatorId(keyMatch.locator) === fieldLocatorId(field.locator)) ? keyMatch : undefined);
     if (!existing) {
-      return field;
+      let key = field.key;
+      let suffix = 2;
+      while (mergedKeys.has(key)) {
+        key = `${field.key}_${suffix}`;
+        suffix += 1;
+      }
+      mergedKeys.add(key);
+      added.push({ ...field, key });
+      continue;
     }
-    matchedKeys.add(existing.key);
-    return {
+    updatedByKey.set(existing.key, {
       ...field,
       key: existing.key,
       label: existing.label,
       excluded: existing.excluded,
       required: existing.requiredOverride ? existing.required : field.required,
       requiredOverride: existing.requiredOverride,
-    };
-  });
-  const unmatched = existingFields
-    .filter((field) => !matchedKeys.has(field.key) && !merged.some((item) => item.key === field.key))
-    .map((field) => ({ ...field, locator: undefined }));
-  return [...merged, ...unmatched];
+    });
+  }
+  return [...existingFields.map((field) => updatedByKey.get(field.key) ?? field), ...added];
+}
+
+export function mergeInspectedData(
+  existingFields: FieldDefinition[],
+  existingValues: Record<string, string>,
+  inspectedFields: FieldDefinition[],
+  inspectedValues: Record<string, string>,
+): { fields: FieldDefinition[]; values: Record<string, string> } {
+  const fields = mergeInspectedFields(existingFields, inspectedFields);
+  const values = { ...existingValues };
+  for (const inspectedField of inspectedFields) {
+    const profileField = fields.find((field) =>
+      field.locator && inspectedField.locator
+        ? fieldLocatorId(field.locator) === fieldLocatorId(inspectedField.locator)
+        : field.key === inspectedField.key);
+    if (profileField && !Object.hasOwn(values, profileField.key)) {
+      values[profileField.key] = inspectedValues[inspectedField.key] ?? "";
+    }
+  }
+  return { fields, values };
 }

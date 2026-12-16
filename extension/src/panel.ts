@@ -1,5 +1,11 @@
 import "./styles.css";
-import { fieldLocatorId, isSensitiveField, mergeInspectedFields, validateFields, validateTransfer } from "./data";
+import {
+  fieldLocatorId,
+  isSensitiveField,
+  mergeInspectedData,
+  validateFields,
+  validateTransfer,
+} from "./data";
 import { profileStorage } from "./storage";
 import type { ContentMessage, FieldDefinition, Inspection, Profile, TransferFile } from "./types";
 
@@ -76,10 +82,14 @@ function renderFields(): void {
     const row = document.createElement("article");
     row.className = "field-row";
     row.dataset.index = String(index);
+    const matched = inspection?.fields.find((candidate) =>
+      field.locator && candidate.locator
+      && fieldLocatorId(candidate.locator) === fieldLocatorId(field.locator));
+    const mappedOnAnotherTab = Boolean(field.locator && inspection && !matched);
 
     const title = document.createElement("div");
     title.className = "field-row-title";
-    title.textContent = `${field.label} · ${field.type}${field.locator ? "" : " · unmapped"}${field.excluded ? " · excluded" : ""}`;
+    title.textContent = `${field.label} · ${field.type}${mappedOnAnotherTab ? " · another tab" : field.locator ? "" : " · unmapped"}${field.excluded ? " · excluded" : ""}`;
     row.append(title);
 
     const keyLabel = createLabelledInput("Field key", "text", field.key, "field-key");
@@ -118,11 +128,15 @@ function renderFields(): void {
     row.append(valueLabel);
 
     const mappingLabel = document.createElement("label");
-    mappingLabel.textContent = "Page field";
+    mappingLabel.textContent = "Page field on current tab";
     const mapping = document.createElement("select");
     mapping.className = "field-mapping";
     mapping.dataset.index = String(index);
-    mapping.add(new Option("Not mapped", ""));
+    const mappingUnavailable = Boolean(field.locator && !matched);
+    const emptyMappingLabel = mappedOnAnotherTab
+      ? "Mapped on another tab"
+      : field.locator && !inspection ? "Inspect a tab to edit mapping" : "Not mapped";
+    mapping.add(new Option(emptyMappingLabel, ""));
     for (const candidate of inspection?.fields ?? []) {
       const option = new Option(`${candidate.label} (${candidate.key})`, candidate.key);
       const usedElsewhere = profile.fields.some((other, otherIndex) => otherIndex !== index
@@ -131,15 +145,13 @@ function renderFields(): void {
       option.disabled = usedElsewhere;
       mapping.add(option);
     }
-    const matched = inspection?.fields.find((candidate) =>
-      field.locator && candidate.locator
-      && fieldLocatorId(candidate.locator) === fieldLocatorId(field.locator));
     mapping.value = matched?.key ?? "";
     mappingLabel.append(mapping);
     row.append(mappingLabel);
     for (const control of [keyLabel.input, nameLabel.input, required, mapping]) {
       control.disabled = Boolean(field.excluded);
     }
+    mapping.disabled ||= mappingUnavailable;
     if (valueControl instanceof HTMLInputElement || valueControl instanceof HTMLSelectElement) {
       valueControl.disabled = Boolean(field.excluded);
     }
@@ -150,7 +162,7 @@ function renderFields(): void {
     const locatorNote = document.createElement("p");
     locatorNote.className = "field-locator";
     locatorNote.textContent = field.locator
-      ? `Page match: ${field.locator.kind} ${field.locator.value || "(unnamed)"}`
+      ? `${mappedOnAnotherTab ? "Mapped from another tab" : "Page match"}: ${field.locator.kind} ${field.locator.value || "(unnamed)"}`
       : "Inspect a matching form to map this imported field.";
     row.append(locatorNote);
     fieldList.append(row);
@@ -253,6 +265,7 @@ profileSelect.addEventListener("change", () => selectProfile(profileSelect.value
 byId<HTMLButtonElement>("inspect").addEventListener("click", async () => {
   setBusy(true);
   try {
+    console.log("Requesting page inspection...");
     const response = await chrome.runtime.sendMessage({ type: "inspect-page" }) as ContentMessage;
     if (response.type === "page-error") {
       throw new Error(response.message);
@@ -261,6 +274,7 @@ byId<HTMLButtonElement>("inspect").addEventListener("click", async () => {
       throw new Error("The page did not return form details.");
     }
     inspection = response.inspection;
+    const priorFieldCount = current?.fields.length ?? 0;
     if (!current) {
       current = {
         id: crypto.randomUUID(),
@@ -277,7 +291,11 @@ byId<HTMLButtonElement>("inspect").addEventListener("click", async () => {
     applyInspection(inspection);
     renderFields();
     updateContext();
-    status.textContent = `${inspection.fields.length} fields found. Review the labels and required hints before saving.`
+    const addedFieldCount = current.fields.length - priorFieldCount;
+    status.textContent = inspection.fields.length
+      ? `${inspection.fields.length} field(s) found on this tab; ${addedFieldCount} new field(s) added. Inspect other tabs to add their fields too.`
+      : "No visible fields found on this tab. The profile keeps fields discovered on other tabs.";
+    status.textContent += " Review the labels and required hints before saving."
       + (inspection.excludedSensitiveCount ? ` ${inspection.excludedSensitiveCount} sensitive field(s) excluded.` : "");
   } catch (error) {
     showError(error);
@@ -290,12 +308,14 @@ function applyInspection(result: Inspection): void {
   if (!current) {
     return;
   }
+  const merged = mergeInspectedData(current.fields, current.values, result.fields, result.values);
   current = {
     ...current,
     origin: result.origin,
     pageKey: result.pageKey,
     signature: result.signature,
-    fields: mergeInspectedFields(current.fields, result.fields),
+    fields: merged.fields,
+    values: merged.values,
   };
   profiles = profiles.map((profile) => profile.id === current?.id ? current : profile);
 }
@@ -474,9 +494,10 @@ byId<HTMLButtonElement>("fill").addEventListener("click", async () => {
     status.textContent = "The saved profile does not match the inspected page. Inspect it again.";
     return;
   }
-  const missing = current.fields.filter((field) =>
+  const currentFields = fieldsForInspection(current.fields, inspection.fields);
+  const missing = currentFields.filter((field) =>
     !field.excluded && !isSensitiveField(field) && !field.locator && field.required);
-  const missingValues = current.fields.filter((field) =>
+  const missingValues = currentFields.filter((field) =>
     !field.excluded && !isSensitiveField(field) && field.required
       && field.type !== "file" && !current?.values[field.key]?.trim());
   if (missing.length || missingValues.length) {
@@ -490,7 +511,7 @@ byId<HTMLButtonElement>("fill").addEventListener("click", async () => {
   try {
     const response = await chrome.runtime.sendMessage({
       type: "fill-page",
-      fields: current.fields,
+      fields: currentFields,
       values: current.values,
       expectedOrigin: inspection.origin,
       expectedPageKey: inspection.pageKey,
@@ -645,10 +666,17 @@ function profileMatchesInspection(profile: Profile, currentInspection: Inspectio
     && profile.signature === currentInspection.signature;
 }
 
+function fieldsForInspection(fields: FieldDefinition[], currentInspectionFields: FieldDefinition[]): FieldDefinition[] {
+  const currentLocators = new Set(currentInspectionFields
+    .flatMap((field) => field.locator ? [fieldLocatorId(field.locator)] : []));
+  return fields.filter((field) => field.locator && currentLocators.has(fieldLocatorId(field.locator)));
+}
+
 function canFill(): boolean {
   return Boolean(current && inspection
     && profileMatchesInspection(current, inspection)
-    && current.fields.some((field) => !field.excluded && !isSensitiveField(field)));
+    && fieldsForInspection(current.fields, inspection.fields)
+      .some((field) => !field.excluded && !isSensitiveField(field)));
 }
 
 function showError(error: unknown): void {

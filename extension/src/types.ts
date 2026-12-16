@@ -51,6 +51,7 @@ export interface Inspection {
   pageKey: string;
   title: string;
   fields: FieldDefinition[];
+  values: Record<string, string>;
   excludedSensitiveCount: number;
   signature: string;
 }

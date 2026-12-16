@@ -39,6 +39,7 @@ function inspectPage(): Inspection {
     "input, select, textarea",
   ));
   const grouped = new Map<string, typeof controls>();
+  const values: Record<string, string> = {};
   let excludedSensitiveCount = 0;
 
   controls.forEach((element, index) => {
@@ -89,7 +90,7 @@ function inspectPage(): Inspection {
     const count = (seenKeys.get(baseKey) ?? 0) + 1;
     seenKeys.set(baseKey, count);
     const key = count === 1 ? baseKey : `${baseKey}_${count}`;
-    fields.push({
+    const field: FieldDefinition = {
       key,
       label: label || `Field ${fields.length + 1}`,
       type,
@@ -102,7 +103,9 @@ function inspectPage(): Inspection {
           ? Array.from(element.options).filter((option) => option.value).map((option) => option.value)
           : [element.value || element.id || labelFor(element)]).filter(Boolean)
         : undefined,
-    });
+    };
+    fields.push(field);
+    values[key] = currentValue(elements, type);
   }
 
   const signature = fields.map((field) => JSON.stringify([
@@ -119,9 +122,35 @@ function inspectPage(): Inspection {
     pageKey: `${window.location.origin}${window.location.pathname}`,
     title: document.title,
     fields,
+    values,
     excludedSensitiveCount,
     signature,
   };
+}
+
+function currentValue(
+  elements: Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
+  type: ControlType,
+): string {
+  if (type === "file") {
+    return "";
+  }
+  if (type === "radio") {
+    return elements.find((element) => element instanceof HTMLInputElement && element.checked)?.value ?? "";
+  }
+  if (type === "checkbox") {
+    const selected = elements.filter((element): element is HTMLInputElement =>
+      element instanceof HTMLInputElement && element.checked).map((element) => element.value);
+    return elements.length > 1 ? selected.join(",") : selected.length ? "true" : "false";
+  }
+  const first = elements[0];
+  if (!first) {
+    return "";
+  }
+  if (first instanceof HTMLSelectElement && first.multiple) {
+    return Array.from(first.selectedOptions).map((option) => option.value).join(",");
+  }
+  return first.value;
 }
 
 function controlType(element: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): ControlType | undefined {
@@ -160,8 +189,8 @@ function labelFor(element: HTMLInputElement | HTMLSelectElement | HTMLTextAreaEl
     .map((id) => document.getElementById(id)?.textContent?.trim() ?? "")
     .filter(Boolean)
     .join(" ");
-  return labels[0] || ariaLabel || labelledBy || element.getAttribute("placeholder")?.trim()
-    || element.name || element.id || "";
+  return labels[0] || ariaLabel || labelledBy || element.getAttribute("title")?.trim()
+    || element.getAttribute("placeholder")?.trim() || element.name || element.id || "";
 }
 
 function groupLabel(elements: Array<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>): string {
@@ -174,7 +203,7 @@ function groupLabel(elements: Array<HTMLInputElement | HTMLSelectElement | HTMLT
     if (fieldsetLegend) {
       return fieldsetLegend;
     }
-    return first.name;
+    return labelFor(first) || first.name;
   }
   return labelFor(first);
 }

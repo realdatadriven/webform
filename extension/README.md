@@ -45,6 +45,19 @@ for current publisher/API setup requirements.
 In Chrome, open `chrome://extensions`, enable **Developer mode**, choose **Load
 unpacked**, and select `extension/dist` after building.
 
+## Debugging in Chrome
+
+After rebuilding, select **Reload** for the unpacked extension in
+`chrome://extensions`. Open a regular website in the same browser window, then
+click the extension icon and choose **Inspect this page**. The side panel uses
+the currently active tab in that window; Chrome browser pages such as
+`chrome://extensions` cannot be inspected.
+
+To see diagnostics, open `chrome://extensions` and click **service worker →
+Inspect** for this extension. To debug the side-panel UI, open the panel,
+right-click inside it, and choose **Inspect**. The background console logs the
+active tab ID and origin (not its form values), plus request failures.
+
 The extension asks only for `activeTab`, `scripting`, `storage`, and `sidePanel`
 permissions. It does not have a server, cloud sync, broad host access, or access
 to the user's regular WebForm SQLite database.

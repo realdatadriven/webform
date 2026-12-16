@@ -81,3 +81,10 @@ input, select { width: 100%; padding: 7px 9px; }
 
 dialog { max-width: calc(100vw - 32px); border: 1px solid #bbc6d1; border-radius: 9px; }
 dialog::backdrop { background: #111a2599; }
+
+@media (min-width: 560px) {
+  main { padding-inline: 20px; }
+  .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+  .field-row-title, .field-locator, .fill-result { grid-column: 1 / -1; }
+  .field-row label { margin: 0; }
+}
