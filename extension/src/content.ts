@@ -1,5 +1,11 @@
-import { isSensitiveField, normalizeKey } from "./data";
-import type { ContentMessage, ControlType, FieldDefinition, Inspection, PageMessage } from "./types";
+import {
+  base64ToBytes,
+  bytesToBase64,
+  isSensitiveField,
+  MAX_SAVED_FILE_BYTES,
+  normalizeKey,
+} from "./data";
+import type { ContentMessage, ControlType, FieldDefinition, FilePayload, Inspection, PageMessage } from "./types";
 
 declare global {
   interface Window {
@@ -14,17 +20,28 @@ if (!window.__webformDraftContentReady) {
       return false;
     }
 
-    try {
-      sendResponse(message.type === "inspect-page"
-        ? { type: "inspect-page-result", inspection: inspectPage() }
-        : fillPage(message.fields, message.values, message.expectedOrigin, message.expectedPageKey, message.expectedSignature));
-    } catch (error) {
-      sendResponse({
+    if (message.type === "inspect-page") {
+      void inspectPage()
+        .then((inspection) => sendResponse({ type: "inspect-page-result", inspection }))
+        .catch((error: unknown) => sendResponse({
+          type: "page-error",
+          message: error instanceof Error ? error.message : "Could not inspect this page.",
+        }));
+      return true;
+    }
+
+    void fillPage(
+        message.fields,
+        message.values,
+        message.files,
+        message.expectedOrigin,
+        message.expectedPageKey,
+        message.expectedSignature,
+      ).then(sendResponse).catch((error: unknown) => sendResponse({
         type: "page-error",
         message: error instanceof Error ? error.message : "Could not process this page.",
-      });
-    }
-    return false;
+      }));
+    return true;
   });
 }
 
@@ -34,12 +51,14 @@ function isPageMessage(message: unknown): message is PageMessage {
       || (message as { type?: unknown }).type === "fill-page"));
 }
 
-function inspectPage(): Inspection {
+async function inspectPage(captureFiles = true): Promise<Inspection> {
   const controls = Array.from(document.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
     "input, select, textarea",
   ));
   const grouped = new Map<string, typeof controls>();
   const values: Record<string, string> = {};
+  const files: Record<string, FilePayload[]> = {};
+  const fileErrors: Record<string, string> = {};
   let excludedSensitiveCount = 0;
 
   controls.forEach((element, index) => {
@@ -93,6 +112,7 @@ function inspectPage(): Inspection {
     const selectOptions = type === "select" && first instanceof HTMLSelectElement
       ? Array.from(first.options).filter((option) => option.value)
       : [];
+    const fileInput = type === "file" && first instanceof HTMLInputElement ? first : undefined;
     const field: FieldDefinition = {
       key,
       label: label || `Field ${fields.length + 1}`,
@@ -100,7 +120,8 @@ function inspectPage(): Inspection {
       required: elements.some((element) => element.required || element.getAttribute("aria-required") === "true"),
       locator: locatorFor(first, controls.indexOf(first), elements.length > 1
         && (type === "radio" || type === "checkbox")),
-      multiple: first instanceof HTMLSelectElement ? first.multiple : undefined,
+      multiple: first instanceof HTMLSelectElement ? first.multiple : fileInput?.multiple,
+      accept: fileInput?.accept || undefined,
       options: type === "select"
         ? selectOptions.map((option) => option.value)
         : type === "radio" || type === "checkbox" && elements.length > 1
@@ -115,6 +136,21 @@ function inspectPage(): Inspection {
     };
     fields.push(field);
     values[key] = currentValue(elements, type);
+    if (captureFiles && fileInput?.files?.length) {
+      const selectedFiles = Array.from(fileInput.files);
+      const totalSize = selectedFiles.reduce((total, file) => total + file.size, 0);
+      if (totalSize > MAX_SAVED_FILE_BYTES) {
+        fileErrors[key] = "Selected files exceed the 10 MB per-field storage limit.";
+      } else {
+        files[key] = await Promise.all(selectedFiles.map(async (file) => ({
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          lastModified: file.lastModified,
+          data: bytesToBase64(new Uint8Array(await file.arrayBuffer())),
+        })));
+      }
+    }
   }
 
   const signature = fields.map((field) => JSON.stringify([
@@ -124,6 +160,7 @@ function inspectPage(): Inspection {
     field.required,
     field.locator,
     field.multiple,
+    field.accept,
     field.options,
     field.optionLabels,
   ])).sort().join("|");
@@ -133,6 +170,8 @@ function inspectPage(): Inspection {
     title: document.title,
     fields,
     values,
+    files,
+    fileErrors,
     excludedSensitiveCount,
     signature,
   };
@@ -237,14 +276,15 @@ function locatorFor(
   return { kind: "index", value: String(index), tag: element.tagName.toLowerCase() };
 }
 
-function fillPage(
+async function fillPage(
   fields: FieldDefinition[],
   values: Record<string, string>,
+  files: Record<string, FilePayload[]>,
   expectedOrigin: string,
   expectedPageKey: string,
   expectedSignature: string,
 ) {
-  const inspection = inspectPage();
+  const inspection = await inspectPage(false);
   if (window.location.origin !== expectedOrigin || inspection.pageKey !== expectedPageKey
     || inspection.signature !== expectedSignature) {
     return {
@@ -256,10 +296,10 @@ function fillPage(
     if (isSensitiveField(field)) {
       return { key: field.key, status: "skipped" as const, message: "Sensitive-looking fields are not filled." };
     }
-    const value = values[field.key] ?? "";
     if (field.type === "file") {
-      return { key: field.key, status: "skipped" as const, message: "Choose this file manually on the page." };
+      return fillFileField(field, files[field.key] ?? []);
     }
+    const value = values[field.key] ?? "";
     if (!field.locator) {
       return { key: field.key, status: "skipped" as const, message: "This field has not been mapped to a page control." };
     }
@@ -281,6 +321,52 @@ function fillPage(
     return { key: field.key, ...result };
   });
   return { type: "fill-page-result" as const, results };
+}
+
+function fillFileField(field: FieldDefinition, payloads: FilePayload[]) {
+  if (!field.locator) {
+    return { key: field.key, status: "skipped" as const, message: "This file field has not been mapped." };
+  }
+  const targets = findTargets(field.locator, field.type);
+  if (targets.length !== 1 || !(targets[0] instanceof HTMLInputElement) || targets[0].type !== "file") {
+    return { key: field.key, status: "failed" as const, message: "The mapped file control is no longer available." };
+  }
+  if (!payloads.length) {
+    return { key: field.key, status: "skipped" as const, message: "No saved file is available; select one manually." };
+  }
+  const input = targets[0];
+  if (!input.multiple && payloads.length > 1) {
+    return { key: field.key, status: "failed" as const, message: "This file control only accepts one file." };
+  }
+  if (payloads.reduce((total, payload) => total + payload.size, 0) > MAX_SAVED_FILE_BYTES) {
+    return { key: field.key, status: "failed" as const, message: "Saved files for this field exceed the 10 MB limit." };
+  }
+
+  try {
+    const transfer = new DataTransfer();
+    for (const payload of payloads) {
+      const bytes = base64ToBytes(payload.data);
+      if (bytes.byteLength !== payload.size || payload.size > MAX_SAVED_FILE_BYTES) {
+        return { key: field.key, status: "failed" as const, message: "The saved file data is invalid or too large." };
+      }
+      const buffer = new ArrayBuffer(bytes.byteLength);
+      new Uint8Array(buffer).set(bytes);
+      transfer.items.add(new File([buffer], payload.name, {
+        type: payload.type,
+        lastModified: payload.lastModified,
+      }));
+    }
+    input.files = transfer.files;
+    dispatchChanges(input);
+    return { key: field.key, status: "filled" as const, message: "Saved file selected." };
+  } catch (error) {
+    const detail = error instanceof Error ? ` ${error.message}` : "";
+    return {
+      key: field.key,
+      status: "failed" as const,
+      message: `The browser could not apply the saved file. Select it manually.${detail}`,
+    };
+  }
 }
 
 function findTargets(locator: NonNullable<FieldDefinition["locator"]>, expectedType: ControlType): HTMLElement[] {

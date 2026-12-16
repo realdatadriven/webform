@@ -1,3 +1,4 @@
+import { MAX_SAVED_FILE_BYTES } from "./data";
 import type { ContentMessage, PageMessage } from "./types";
 
 chrome.action.onClicked.addListener((tab) => {
@@ -46,9 +47,28 @@ function isPageMessage(message: unknown): message is PageMessage {
     && candidate.values !== null
     && typeof candidate.values === "object"
     && !Array.isArray(candidate.values)
+    && isFilePayloadMap(candidate.files)
     && typeof candidate.expectedOrigin === "string"
     && typeof candidate.expectedPageKey === "string"
     && typeof candidate.expectedSignature === "string";
+}
+
+function isFilePayloadMap(value: unknown): value is Extract<PageMessage, { type: "fill-page" }>["files"] {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  return Object.values(value).every((payloads) => Array.isArray(payloads)
+    && payloads.every((payload) => payload && typeof payload === "object"
+      && typeof payload.name === "string"
+      && typeof payload.type === "string"
+      && typeof payload.size === "number"
+      && Number.isSafeInteger(payload.size)
+      && payload.size >= 0
+      && payload.size <= MAX_SAVED_FILE_BYTES
+      && typeof payload.lastModified === "number"
+      && Number.isFinite(payload.lastModified)
+      && typeof payload.data === "string"
+      && payload.data.length <= Math.ceil(MAX_SAVED_FILE_BYTES / 3) * 4));
 }
 
 async function handlePageRequest(message: PageMessage): Promise<ContentMessage> {

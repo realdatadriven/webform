@@ -82,10 +82,17 @@ to the user's regular WebForm SQLite database.
 
 Inspection uses the current values of supported visible controls as initial
 draft values. Hidden HTML inputs, password controls, and sensitive-looking
-fields are not captured. File controls are detected but not populated; select
-each file through the website's normal file control. Local drafts and JSON
-exports can contain personal data and are not encrypted. Keep exports private
-and delete them when no longer needed.
+fields are not captured. When a file is already selected in a visible form
+control, inspection can copy its contents into the profile (up to 10 MB per
+file field). Save the profile to persist the file in local IndexedDB. You can
+choose a replacement file in the extension panel; it takes precedence over the
+page-captured file until you revert or remove it. Filling attempts to apply the
+saved file to the current page, but some websites may require you to select it
+manually.
+
+Local drafts, including saved file contents, are not encrypted. JSON exports
+contain field values only and deliberately omit files. Keep profiles and
+exports private and delete them when no longer needed.
 
 ## Current limitations
 

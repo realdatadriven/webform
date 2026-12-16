@@ -156,7 +156,85 @@ describe("page inspection and filling", () => {
     expect(second.inspection.values).toEqual({ secondtab: "second value" });
   });
 
-  it("fills supported controls, reports files for manual selection, and does not submit", async () => {
+  it("copies a user-selected page file into a size-bounded local payload", async () => {
+    const selectedFile = new File(["selected document"], "document.txt", { type: "text/plain" });
+    Object.defineProperty(document.getElementById("attachment"), "files", {
+      configurable: true,
+      value: [selectedFile],
+    });
+
+    const response = await send({ type: "inspect-page" }) as {
+      type: string;
+      inspection: {
+        files: Record<string, Array<{ name: string; type: string; size: number; data: string }>>;
+        fileErrors: Record<string, string>;
+      };
+    };
+
+    expect(response.type).toBe("inspect-page-result");
+    expect(response.inspection.files.attachment?.[0]).toMatchObject({
+      name: "document.txt",
+      type: "text/plain",
+      size: selectedFile.size,
+    });
+    expect(atob(response.inspection.files.attachment?.[0]?.data ?? "")).toBe("selected document");
+    expect(response.inspection.fileErrors).toEqual({});
+  });
+
+  it("reports selected files that exceed the storage limit without reading their contents", async () => {
+    const oversizedFile = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "large.bin");
+    Object.defineProperty(document.getElementById("attachment"), "files", {
+      configurable: true,
+      value: [oversizedFile],
+    });
+
+    const response = await send({ type: "inspect-page" }) as {
+      inspection: {
+        files: Record<string, unknown>;
+        fileErrors: Record<string, string>;
+      };
+    };
+
+    expect(response.inspection.files).not.toHaveProperty("attachment");
+    expect(response.inspection.fileErrors.attachment).toMatch(/10 MB/);
+  });
+
+  it("restores a saved file payload to the mapped file input", async () => {
+    const inspected = await send({ type: "inspect-page" }) as {
+      inspection: {
+        origin: string;
+        pageKey: string;
+        signature: string;
+        fields: Array<{ key: string; type: string }>;
+      };
+    };
+    const contents = "saved file contents";
+    const response = await send({
+      type: "fill-page",
+      fields: inspected.inspection.fields.filter((field) => field.type === "file"),
+      values: {},
+      files: {
+        attachment: [{
+          name: "saved.txt",
+          type: "text/plain",
+          size: contents.length,
+          lastModified: 1,
+          data: btoa(contents),
+        }],
+      },
+      expectedOrigin: inspected.inspection.origin,
+      expectedPageKey: inspected.inspection.pageKey,
+      expectedSignature: inspected.inspection.signature,
+    }) as { type: string; results: Array<{ key: string; status: string }> };
+
+    expect(response.type).toBe("fill-page-result");
+    expect(response.results.find((result) => result.key === "attachment")?.status).toBe("filled");
+    const selected = (document.getElementById("attachment") as HTMLInputElement).files?.[0];
+    expect(selected?.name).toBe("saved.txt");
+    expect(await selected?.text()).toBe(contents);
+  });
+
+  it("fills supported controls, reports unsaved files, and does not submit", async () => {
     const inspected = await send({ type: "inspect-page" }) as {
       inspection: {
         origin: string;
@@ -187,6 +265,7 @@ describe("page inspection and filling", () => {
         duplicate_3: "true",
         languages: "en,fr",
       },
+      files: {},
       expectedOrigin: inspected.inspection.origin,
       expectedPageKey: inspected.inspection.pageKey,
       expectedSignature: inspected.inspection.signature,
@@ -217,6 +296,7 @@ describe("page inspection and filling", () => {
       type: "fill-page",
       fields: inspected.inspection.fields,
       values: {},
+      files: {},
       expectedOrigin: inspected.inspection.origin,
       expectedPageKey: inspected.inspection.pageKey,
       expectedSignature: inspected.inspection.signature,

@@ -70,6 +70,8 @@ input, select { width: 100%; padding: 7px 9px; }
 .required-toggle input { width: 16px; min-height: 16px; }
 .field-locator { margin: 8px 0 0; color: #5b6876; font-size: 0.72rem; overflow-wrap: anywhere; }
 .file-note { display: block; color: #5b6876; font-weight: 400; }
+.file-control { display: grid; gap: 8px; }
+.file-action { justify-self: start; }
 .fill-result { margin: 8px 0 0; font-size: 0.78rem; }
 .fill-result.filled { color: #17613a; }
 .fill-result.failed { color: #a12626; }

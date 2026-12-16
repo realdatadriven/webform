@@ -32,8 +32,25 @@ export interface FieldDefinition {
   options?: string[];
   optionLabels?: string[];
   multiple?: boolean;
+  accept?: string;
   sensitive?: boolean;
   excluded?: boolean;
+}
+
+export interface StoredFile {
+  name: string;
+  type: string;
+  size: number;
+  lastModified: number;
+  blob: Blob;
+}
+
+export interface FilePayload {
+  name: string;
+  type: string;
+  size: number;
+  lastModified: number;
+  data: string;
 }
 
 export interface Profile {
@@ -44,6 +61,8 @@ export interface Profile {
   signature?: string;
   fields: FieldDefinition[];
   values: Record<string, string>;
+  pageFiles?: Record<string, StoredFile[]>;
+  fileOverrides?: Record<string, StoredFile[]>;
   updatedAt: number;
 }
 
@@ -53,6 +72,8 @@ export interface Inspection {
   title: string;
   fields: FieldDefinition[];
   values: Record<string, string>;
+  files: Record<string, FilePayload[]>;
+  fileErrors: Record<string, string>;
   excludedSensitiveCount: number;
   signature: string;
 }
@@ -74,6 +95,7 @@ export type PageMessage =
       type: "fill-page";
       fields: FieldDefinition[];
       values: Record<string, string>;
+      files: Record<string, FilePayload[]>;
       expectedOrigin: string;
       expectedPageKey: string;
       expectedSignature: string;

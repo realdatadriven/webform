@@ -3,7 +3,25 @@ import type { FieldDefinition, TransferFile } from "./types";
 const MAX_IMPORT_BYTES = 1_000_000;
 const MAX_FIELDS = 500;
 const MAX_VALUE_LENGTH = 100_000;
+export const MAX_SAVED_FILE_BYTES = 10 * 1024 * 1024;
 const sensitiveWords = /password|passwd|passcode|otp|one.?time|verification.?code|credit.?card|cc.?number|cc.?num|cc.?name|cc.?exp|cc.?csc|card.?number|cvv|cvc|security.?code|payment|bank.?account|routing.?number|social.?security|ssn/i;
+
+export function bytesToBase64(bytes: Uint8Array): string {
+  const chunks: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 0x8000)));
+  }
+  return btoa(chunks.join(""));
+}
+
+export function base64ToBytes(data: string): Uint8Array {
+  const binary = atob(data);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
 
 export function isSensitiveField(field: Pick<FieldDefinition, "key" | "label" | "type">): boolean {
   return sensitiveWords.test(`${field.key} ${field.label}`);

@@ -64,6 +64,32 @@ describe("active tab requests", () => {
     });
   });
 
+  it("forwards valid saved-file payloads in fill requests", async () => {
+    const message = {
+      type: "fill-page",
+      fields: [],
+      values: {},
+      files: {
+        attachment: [{
+          name: "saved.txt",
+          type: "text/plain",
+          size: 4,
+          lastModified: 1,
+          data: "dGVzdA==",
+        }],
+      },
+      expectedOrigin: "https://example.test",
+      expectedPageKey: "https://example.test/form",
+      expectedSignature: "signature",
+    };
+    sendMessage.mockResolvedValue({ type: "fill-page-result", results: [] });
+
+    const response = await request(message);
+
+    expect(sendMessage).toHaveBeenCalledWith(17, message);
+    expect(response).toEqual({ type: "fill-page-result", results: [] });
+  });
+
   it("opens the side panel for the tab that invoked the extension action", () => {
     actionListener?.({ id: 23, url: "https://example.test/form" });
 

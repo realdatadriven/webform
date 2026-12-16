@@ -1,13 +1,24 @@
 import "./styles.css";
 import {
+  base64ToBytes,
+  bytesToBase64,
   fieldLocatorId,
   isSensitiveField,
+  MAX_SAVED_FILE_BYTES,
   mergeInspectedData,
   validateFields,
   validateTransfer,
 } from "./data";
 import { profileStorage } from "./storage";
-import type { ContentMessage, FieldDefinition, Inspection, Profile, TransferFile } from "./types";
+import type {
+  ContentMessage,
+  FieldDefinition,
+  FilePayload,
+  Inspection,
+  Profile,
+  StoredFile,
+  TransferFile,
+} from "./types";
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const element = document.getElementById(id);
@@ -123,7 +134,7 @@ function renderFields(): void {
       : field.type === "file" ? "File selection" : "Draft value";
     const valueControl = field.excluded
       ? document.createTextNode("Excluded fields are not stored or filled.")
-      : createValueControl(field, profile.values[field.key] ?? "");
+      : createValueControl(field, profile.values[field.key] ?? "", profile);
     valueLabel.append(valueControl);
     row.append(valueLabel);
 
@@ -152,8 +163,16 @@ function renderFields(): void {
       control.disabled = Boolean(field.excluded);
     }
     mapping.disabled ||= mappingUnavailable;
-    if (valueControl instanceof HTMLInputElement || valueControl instanceof HTMLSelectElement) {
+    if (valueControl instanceof HTMLInputElement || valueControl instanceof HTMLSelectElement
+      || valueControl instanceof HTMLButtonElement) {
       valueControl.disabled = Boolean(field.excluded);
+    }
+    if (valueControl instanceof HTMLElement) {
+      for (const control of valueControl.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLButtonElement>(
+        "input, select, button",
+      )) {
+        control.disabled = Boolean(field.excluded);
+      }
     }
     if (field.excluded) {
       row.classList.add("excluded");
@@ -188,12 +207,9 @@ function createLabelledInput(
   return { wrapper, input };
 }
 
-function createValueControl(field: FieldDefinition, value: string): HTMLElement {
+function createValueControl(field: FieldDefinition, value: string, profile: Profile): HTMLElement {
   if (field.type === "file") {
-    const message = document.createElement("span");
-    message.className = "file-note";
-    message.textContent = "Choose the file on the page each time.";
-    return message;
+    return createFileControl(field, profile);
   }
   if ((field.type === "select" || field.type === "radio") && field.options) {
     const select = document.createElement("select");
@@ -245,6 +261,49 @@ function createValueControl(field: FieldDefinition, value: string): HTMLElement 
   return input;
 }
 
+function createFileControl(field: FieldDefinition, profile: Profile): HTMLElement {
+  const wrapper = document.createElement("div");
+  wrapper.className = "file-control";
+  const pageFiles = profile.pageFiles?.[field.key] ?? [];
+  const fileOverrides = profile.fileOverrides?.[field.key] ?? [];
+  const usingOverride = fileOverrides.length > 0;
+  const activeFiles = usingOverride ? fileOverrides : pageFiles;
+
+  const note = document.createElement("span");
+  note.className = "file-note";
+  note.textContent = activeFiles.length
+    ? `Using ${usingOverride ? "replacement" : "file captured from form"}: ${activeFiles.map((file) => file.name).join(", ")}`
+    : "No saved file. Choose one on the form and inspect again, or select a local replacement here.";
+  wrapper.append(note);
+
+  const picker = document.createElement("input");
+  picker.type = "file";
+  picker.className = "field-file";
+  picker.dataset.key = field.key;
+  picker.multiple = Boolean(field.multiple);
+  picker.accept = field.accept ?? "";
+  picker.setAttribute("aria-label", `Choose replacement file for ${field.label}`);
+  wrapper.append(picker);
+
+  if (usingOverride && pageFiles.length) {
+    wrapper.append(createFileAction("Use file captured from form", "use-page", field.key));
+  }
+  if (activeFiles.length) {
+    wrapper.append(createFileAction("Remove saved file", "remove", field.key));
+  }
+  return wrapper;
+}
+
+function createFileAction(label: string, action: string, key: string): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "file-action";
+  button.dataset.action = action;
+  button.dataset.key = key;
+  button.textContent = label;
+  return button;
+}
+
 byId<HTMLButtonElement>("new-profile").addEventListener("click", () => {
   current = {
     id: crypto.randomUUID(),
@@ -252,6 +311,8 @@ byId<HTMLButtonElement>("new-profile").addEventListener("click", () => {
     origin: inspection?.origin ?? "",
     fields: [],
     values: {},
+    pageFiles: {},
+    fileOverrides: {},
     updatedAt: Date.now(),
   };
   profiles.push(current);
@@ -273,30 +334,43 @@ byId<HTMLButtonElement>("inspect").addEventListener("click", async () => {
     if (response.type !== "inspect-page-result") {
       throw new Error("The page did not return form details.");
     }
-    inspection = response.inspection;
+    const inspectedPage = response.inspection;
+    inspection = inspectedPage;
     const priorFieldCount = current?.fields.length ?? 0;
     if (!current) {
       current = {
         id: crypto.randomUUID(),
         name: "New profile",
-        origin: inspection.origin,
+        origin: inspectedPage.origin,
         fields: [],
         values: {},
+        pageFiles: {},
+        fileOverrides: {},
         updatedAt: Date.now(),
       };
       profiles.push(current);
       renderProfileOptions();
       selectProfile(current.id);
     }
-    applyInspection(inspection);
+    applyInspection(inspectedPage);
     renderFields();
     updateContext();
     const addedFieldCount = current.fields.length - priorFieldCount;
-    status.textContent = inspection.fields.length
-      ? `${inspection.fields.length} field(s) found on this tab; ${addedFieldCount} new field(s) added. Inspect other tabs to add their fields too.`
+    const capturedFileCount = Object.values(inspectedPage.files).reduce((total, files) => total + files.length, 0);
+    const fileErrorCount = Object.keys(inspectedPage.fileErrors).length;
+    status.textContent = inspectedPage.fields.length
+      ? `${inspectedPage.fields.length} field(s) found on this tab; ${addedFieldCount} new field(s) added. Inspect other tabs to add their fields too.`
       : "No visible fields found on this tab. The profile keeps fields discovered on other tabs.";
     status.textContent += " Review the labels and required hints before saving."
-      + (inspection.excludedSensitiveCount ? ` ${inspection.excludedSensitiveCount} sensitive field(s) excluded.` : "");
+      + (inspectedPage.excludedSensitiveCount ? ` ${inspectedPage.excludedSensitiveCount} sensitive field(s) excluded.` : "");
+    if (capturedFileCount) {
+      status.textContent += ` ${capturedFileCount} selected file(s) copied into the profile; save the draft to keep them locally.`;
+    }
+    if (fileErrorCount) {
+      const failedFieldLabels = Object.keys(inspectedPage.fileErrors).map((key) =>
+        inspectedPage.fields.find((field) => field.key === key)?.label ?? key);
+      status.textContent += ` Could not copy files for ${failedFieldLabels.join(", ")} because selected files exceeded the 10 MB limit. Any previously saved files were left unchanged.`;
+    }
   } catch (error) {
     showError(error);
   } finally {
@@ -309,6 +383,19 @@ function applyInspection(result: Inspection): void {
     return;
   }
   const merged = mergeInspectedData(current.fields, current.values, result.fields, result.values);
+  const pageFiles = { ...current.pageFiles };
+  for (const inspectedField of result.fields.filter((field) => field.type === "file" && field.locator)) {
+    const payloads = result.files[inspectedField.key];
+    if (!payloads?.length || !inspectedField.locator) {
+      continue;
+    }
+    const locator = inspectedField.locator;
+    const profileField = merged.fields.find((field) =>
+      field.locator && fieldLocatorId(field.locator) === fieldLocatorId(locator));
+    if (profileField && !profileField.excluded) {
+      pageFiles[profileField.key] = payloads.map(storedFileFromPayload);
+    }
+  }
   current = {
     ...current,
     origin: result.origin,
@@ -316,8 +403,25 @@ function applyInspection(result: Inspection): void {
     signature: result.signature,
     fields: merged.fields,
     values: merged.values,
+    pageFiles,
   };
   profiles = profiles.map((profile) => profile.id === current?.id ? current : profile);
+}
+
+function storedFileFromPayload(payload: FilePayload): StoredFile {
+  const bytes = base64ToBytes(payload.data);
+  if (payload.size > MAX_SAVED_FILE_BYTES || bytes.byteLength !== payload.size) {
+    throw new Error("A selected page file could not be stored because its data was invalid or too large.");
+  }
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return {
+    name: payload.name,
+    type: payload.type,
+    size: payload.size,
+    lastModified: payload.lastModified,
+    blob: new Blob([buffer], { type: payload.type }),
+  };
 }
 
 profileName.addEventListener("input", () => {
@@ -344,10 +448,15 @@ fieldList.addEventListener("input", (event) => {
     if (oldKey !== field.key) {
       current.values[field.key] = current.values[oldKey] ?? "";
       delete current.values[oldKey];
+      for (const fileMap of [current.pageFiles, current.fileOverrides]) {
+        if (fileMap && Object.hasOwn(fileMap, oldKey)) {
+          fileMap[field.key] = fileMap[oldKey] ?? [];
+          delete fileMap[oldKey];
+        }
+      }
     }
-    const valueControl = row?.querySelector<HTMLElement>(".field-value");
-    if (valueControl) {
-      valueControl.dataset.key = field.key;
+    for (const keyedElement of row?.querySelectorAll<HTMLElement>("[data-key]") ?? []) {
+      keyedElement.dataset.key = field.key;
     }
   } else if (target instanceof HTMLInputElement && target.classList.contains("field-label")) {
     field.label = target.value.trim();
@@ -376,6 +485,59 @@ fieldList.addEventListener("input", (event) => {
 
 fieldList.addEventListener("change", (event) => {
   const target = event.target;
+  if (!(target instanceof HTMLInputElement) || !target.classList.contains("field-file") || !current) {
+    return;
+  }
+  const key = target.dataset.key;
+  const field = current.fields.find((candidate) => candidate.key === key);
+  const selectedFiles = Array.from(target.files ?? []);
+  if (!field || !selectedFiles.length) {
+    return;
+  }
+  const totalSize = selectedFiles.reduce((total, file) => total + file.size, 0);
+  if (totalSize > MAX_SAVED_FILE_BYTES) {
+    target.value = "";
+    showError(new Error("Selected files exceed the 10 MB per-field storage limit."));
+    return;
+  }
+  current.fileOverrides ??= {};
+  current.fileOverrides[field.key] = selectedFiles.map((file) => ({
+    name: file.name,
+    type: file.type,
+    size: file.size,
+    lastModified: file.lastModified,
+    blob: file,
+  }));
+  renderFields();
+  scheduleAutosave();
+  status.textContent = "Replacement file selected locally. It will be used instead of the file captured from the form.";
+});
+
+fieldList.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !current) {
+    return;
+  }
+  const button = target.closest<HTMLButtonElement>(".file-action");
+  if (!button?.dataset.key) {
+    return;
+  }
+  const key = button.dataset.key;
+  if (button.dataset.action === "use-page") {
+    delete current.fileOverrides?.[key];
+  } else {
+    delete current.pageFiles?.[key];
+    delete current.fileOverrides?.[key];
+  }
+  renderFields();
+  scheduleAutosave();
+  status.textContent = button.dataset.action === "use-page"
+    ? "Using the file captured from the form."
+    : "Saved file removed from this profile.";
+});
+
+fieldList.addEventListener("change", (event) => {
+  const target = event.target;
   if (!(target instanceof HTMLSelectElement) || !target.classList.contains("field-mapping") || !current) {
     return;
   }
@@ -395,6 +557,7 @@ fieldList.addEventListener("change", (event) => {
     field.options = targetField.options;
     field.optionLabels = targetField.optionLabels;
     field.multiple = targetField.multiple;
+    field.accept = targetField.accept;
     if (!field.requiredOverride) {
       field.required = targetField.required;
     }
@@ -458,6 +621,9 @@ async function persistCurrent(automatic: boolean): Promise<void> {
     current.values = Object.fromEntries(included
       .filter((field) => field.type !== "file")
       .map((field) => [field.key, current?.values[field.key] ?? ""]));
+    const fileKeys = new Set(included.filter((field) => field.type === "file").map((field) => field.key));
+    current.pageFiles = keepFilesForKeys(current.pageFiles, fileKeys);
+    current.fileOverrides = keepFilesForKeys(current.fileOverrides, fileKeys);
     await profileStorage.save(current);
     profiles = profiles.map((profile) => profile.id === current?.id ? current : profile);
     renderProfileOptions();
@@ -466,6 +632,13 @@ async function persistCurrent(automatic: boolean): Promise<void> {
   } catch (error) {
     showError(error);
   }
+}
+
+function keepFilesForKeys(
+  files: Record<string, StoredFile[]> | undefined,
+  keys: Set<string>,
+): Record<string, StoredFile[]> {
+  return Object.fromEntries(Object.entries(files ?? {}).filter(([key]) => keys.has(key)));
 }
 
 byId<HTMLButtonElement>("delete-profile").addEventListener("click", () => {
@@ -505,15 +678,30 @@ byId<HTMLButtonElement>("fill").addEventListener("click", async () => {
     status.textContent = `${missing.length + missingValues.length} required field(s) need mapping or a value before filling.`;
     return;
   }
-  if (!window.confirm("Fill the inspected fields on this page? The extension will not submit the form.")) {
+  if (!window.confirm("Fill the inspected fields and any saved files on this page? The extension will not submit the form.")) {
     return;
   }
   setBusy(true);
   try {
+    const files: Record<string, FilePayload[]> = {};
+    for (const field of currentFields.filter((candidate) => candidate.type === "file")) {
+      const replacements = current.fileOverrides?.[field.key] ?? [];
+      const storedFiles = replacements.length ? replacements : current.pageFiles?.[field.key] ?? [];
+      if (storedFiles.length) {
+        files[field.key] = await Promise.all(storedFiles.map(async (file) => ({
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          lastModified: file.lastModified,
+          data: bytesToBase64(new Uint8Array(await file.blob.arrayBuffer())),
+        })));
+      }
+    }
     const response = await chrome.runtime.sendMessage({
       type: "fill-page",
       fields: currentFields,
       values: current.values,
+      files,
       expectedOrigin: inspection.origin,
       expectedPageKey: inspection.pageKey,
       expectedSignature: inspection.signature,
@@ -615,6 +803,8 @@ byId<HTMLButtonElement>("confirm-import").addEventListener("click", () => {
       origin: inspection?.origin ?? "",
       fields: [],
       values: {},
+      pageFiles: {},
+      fileOverrides: {},
       updatedAt: Date.now(),
     };
     profiles.push(current);
