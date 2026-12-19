@@ -8,7 +8,7 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
-    "types": ["chrome", "vitest/globals"],
+    "types": ["chrome", "vitest/globals", "vite/client"],
     "allowImportingTsExtensions": true
   },
   "include": ["src", "tests", "vite.config.ts"]
